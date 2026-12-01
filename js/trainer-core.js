@@ -953,7 +953,13 @@ function getScoreDisplayTitle(fileName = '', fallback = 'Untitled Score') {
     return base.replace(/\.(musicxml|xml|mxl)$/i, '').trim() || fallback;
 }
 
-function readScoreFile(file) {
+async function readScoreFile(file) {
+    if (globalThis.PianoAPI) {
+        const originalBytes = await file.arrayBuffer();
+        const fileType = getScoreFileTypeFromName(file.name || '');
+        return { originalBytes, rawData: fileType === 'mxl' ? originalBytes : PianoAPI.xmlText(originalBytes),
+            fileName: file.name || 'Untitled Score.xml', fileType, title: getScoreDisplayTitle(file.name || '') };
+    }
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(reader.error || new Error('Could not read score file.'));
@@ -1235,7 +1241,7 @@ function getOsmdLoadPayload(rawData, fileType = 'xml', fileName = 'Untitled Scor
 
 
 
-async function loadScoreIntoApp(rawData, { fileName = 'Untitled Score', fileType = 'xml', libraryScoreId = null, libraryPdf = null, title = null, originalRawData = undefined, originalFileName = undefined, originalFileType = undefined, skipTransposeReset = false } = {}) {
+async function loadScoreIntoApp(rawData, { fileName = 'Untitled Score', fileType = 'xml', libraryScoreId = null, libraryPdf = null, title = null, originalRawData = undefined, originalFileName = undefined, originalFileType = undefined, originalBytes = null, skipTransposeReset = false } = {}) {
     try {
         window.SpeedTrainer?.setReady(false);
         resetPlaybackForLoadedScore();
@@ -1286,6 +1292,7 @@ async function loadScoreIntoApp(rawData, { fileName = 'Untitled Score', fileType
         AppState.lastLedPreviewEvents = [];
 
         AppState.currentScoreData = rawData;
+        AppState.currentScoreOriginalBytes = originalBytes;
         AppState.currentScoreOriginalData = canonicalOriginalMusicXml || resolvedOriginalRawData;
         AppState.currentScoreFileName = fileName || 'Untitled Score';
         AppState.currentScoreOriginalFileName = resolvedOriginalFileName;
@@ -1314,6 +1321,7 @@ async function loadScoreIntoApp(rawData, { fileName = 'Untitled Score', fileType
 
         // Refresh presentation after every load, including direct files, demos and transpose.
         window.ScoresUI?.updateScoresActionButtonsState();
+        globalThis.PianoStudio?.scoreChanged();
         if (typeof updatePracticeSummary === 'function') updatePracticeSummary();
         console.error('File loaded successfully.');
         if (AppState.debugEventFlow || AppState.debugMatchLogs || AppState.debugAnchorResolution || AppState.debugPersistentAnchors) {
@@ -2715,6 +2723,7 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
                 if (isCorrect) {
                     drawExpectedNoteFeedback(expectedMatch, true, forceMIdx);
                     AppState.score.correct++;
+                    globalThis.PianoPractice?.grade(1, 0, 0);
                     AppState.heldCorrectNotes.set(midi, targetStaffId);
                     updateScoreDisplay();
                 } else if (isAcceptedRepeat || isEarlyGraceReserved) {
@@ -2726,6 +2735,7 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
                     registerHeldIncorrectFeedback(midi, targetStaffId, forceMIdx, anchor);
                     globalThis.CompanionPDF?.wrongBeat(midi);
                     AppState.score.wrong++;
+                    globalThis.PianoPractice?.grade(0, 1, 0);
                     updateScoreDisplay();
                 }
             }
@@ -3054,6 +3064,7 @@ const playbackFrames = new Set();
 let playbackStartPending = false;
 
 function cancelPlaybackRun() {
+    globalThis.PianoPractice?.finish();
     playbackRunId++;
     playbackStartPending = false;
     playbackTimeouts.forEach(id => clearTimeout(id));
@@ -3316,6 +3327,7 @@ async function startPlaybackFromToolbar() {
             if (AppState.mode === 'wait' && document.getElementById('check-metronome')?.checked) {
                 startWaitModeMetronome(osmd?.cursor?.Iterator?.CurrentMeasureIndex ?? 0);
             }
+            globalThis.PianoPractice?.begin();
             playbackLoop(AppState.mode !== 'wait');
         });
     } finally {
@@ -4156,6 +4168,7 @@ function playbackLoop(startScoreClock = false) {
     if (osmd.cursor.Iterator.EndReached) {
         const isLoopEnabledAtEnd = document.getElementById('check-looper')?.checked;
         if (!isLoopEnabledAtEnd) {
+            globalThis.PianoPractice?.finish(true);
             pausePlaybackFromToolbar();
             osmd.cursor.update();
             handleAutoScroll();
@@ -4327,6 +4340,7 @@ function playbackLoop(startScoreClock = false) {
                 osmd.cursor.Iterator.moveToNext();
             }
             osmd.cursor.update();
+            globalThis.PianoPractice?.loopPass();
             globalThis.SpeedTrainer?.finishPass();
             handleAutoScroll(false, true);
             clearVisuals();
@@ -4340,6 +4354,7 @@ function playbackLoop(startScoreClock = false) {
                 
                 AppState.anchorTime = Tone.now(); 
                 Tone.Transport.start(); 
+                globalThis.PianoPractice?.startSegment();
                 playbackLoop(AppState.loopCountInEnabled && AppState.mode !== 'wait');
             };
 

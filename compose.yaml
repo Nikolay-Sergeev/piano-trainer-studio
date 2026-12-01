@@ -1,0 +1,41 @@
+name: piano-trainer-studio
+services:
+  piano:
+    build:
+      context: .
+      labels:
+        org.opencontainers.image.revision: "${PIANO_REVISION:-local}"
+        org.opencontainers.image.source: https://github.com/Nikolay-Sergeev/piano-trainer-studio
+    image: "piano-trainer-studio:${PIANO_REVISION:-local}"
+    environment:
+      PIANO_PUBLIC_ORIGIN: "${PIANO_PUBLIC_ORIGIN:?Set the HTTPS origin}"
+    volumes:
+      - type: bind
+        source: "${PIANO_DATA_DIR:-./data}"
+        target: /data
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    networks:
+      frontend:
+        aliases: [piano-trainer]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: '3'
+networks:
+  frontend:
+    external: true
+    name: "${PIANO_CADDY_NETWORK:?Set the Caddy Docker network}"

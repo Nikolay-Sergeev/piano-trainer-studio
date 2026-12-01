@@ -71,5 +71,5 @@ function createPreferenceStorage(getStorage, label) {
         }
     };
 }
-const appLocalStorage = createPreferenceStorage(() => window.localStorage, 'Preference storage');
+const appLocalStorage = createPreferenceStorage(() => window.PianoAPI?.state || window.localStorage, 'Preference storage');
 const appSessionStorage = createPreferenceStorage(() => window.sessionStorage, 'Session storage');

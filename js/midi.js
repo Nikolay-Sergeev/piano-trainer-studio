@@ -246,6 +246,7 @@ document.getElementById('midi-in').addEventListener('change', (e) => {
             }
 
             const cmd = status & 0xF0;
+            globalThis.PianoStudio?.midiEvent(cmd, note, vel);
             if (cmd === 0x90 && vel > 0) triggerVirtualKey(note, true, 'midi', vel, msg.timeStamp);
             else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) triggerVirtualKey(note, false, 'midi', vel);
         };

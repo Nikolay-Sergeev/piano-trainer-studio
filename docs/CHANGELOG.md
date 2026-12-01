@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-01 — Prepare the LAN compatibility preview
+
+Serve the v1.61 frontend with Docker and Caddy for direct iPad and Casio acceptance. A separate diagnostic checks the secure cookie and disposable upload round trip. [Self-hosting and phase gate](SELF_HOSTING.md)
+
 ## v1.61 — Two-measure feedback and mistake review
 
 In all three modes, red staff marks stay visible through the current and previous measure in playback order. Green marks clear on the next chord. Pause or finish to review every recorded wrong or missed note from the run.

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano Trainer Studio compatibility</title>
+<style>
+    body { font: 1rem/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+    button { font: inherit; min-height: 44px; padding: .5rem 1rem; }
+    output, pre { display: block; margin: 1rem 0; white-space: pre-wrap; }
+</style>
+<main>
+    <a href="/">Piano Trainer Studio</a>
+    <h1>iPad compatibility</h1>
+    <button id="connect" type="button">Connect MIDI</button>
+    <output id="midi" role="status">Connect the Casio, then tap Connect MIDI.</output>
+    <pre id="events" aria-label="Recent MIDI messages"></pre>
+    <button id="check" type="button">Check cookie and upload</button>
+    <output id="transport" role="status"></output>
+</main>
+<script>
+    const connect = document.querySelector('#connect');
+    const midi = document.querySelector('#midi');
+    const events = document.querySelector('#events');
+    const notes = new Set();
+    const recent = [];
+
+    connect.addEventListener('click', async () => {
+        connect.disabled = true;
+        try {
+            const access = await navigator.requestMIDIAccess();
+            function refreshInputs() {
+                const inputs = Array.from(access.inputs.values()).filter(input => input.state === 'connected');
+                midi.textContent = inputs.map(input => input.name || 'Unnamed MIDI input').join(', ') || 'No MIDI input detected.';
+                for (const input of inputs) input.onmidimessage = showMessage;
+            }
+            access.onstatechange = refreshInputs;
+            refreshInputs();
+        } catch (error) {
+            midi.textContent = `MIDI unavailable: ${error.message}`;
+            connect.disabled = false;
+        }
+    });
+
+    function showMessage({ data: [status, value, velocity] }) {
+        const type = status >> 4;
+        if (type === 9 && velocity > 0 && value >= 21 && value <= 108) notes.add(value);
+        const message = type === 9 && velocity > 0 ? 'Note on' : type === 8 || type === 9 ? 'Note off' : type === 11 ? 'Control change' : 'MIDI';
+        recent.unshift(`${message} ${value ?? '—'}, value ${velocity ?? '—'}`);
+        if (recent.length > 8) recent.pop();
+        events.textContent = `${notes.size} of 88 keys received\n${recent.join('\n')}`;
+    }
+
+    document.querySelector('#check').addEventListener('click', async ({ currentTarget: button }) => {
+        const result = document.querySelector('#transport');
+        button.disabled = true;
+        try {
+            const cookie = await fetch('cookie', { method: 'POST' });
+            if (cookie.status !== 204) throw new Error(`Cookie setup returned ${cookie.status}`);
+            const file = new File(['Piano Trainer transport check\n'], 'compatibility.txt', { type: 'text/plain' });
+            const upload = await fetch('upload', { method: 'POST', body: file });
+            if (upload.status !== 204) throw new Error(`Cookie or upload verification returned ${upload.status}`);
+            result.textContent = 'Secure cookie and file upload passed.';
+        } catch (error) {
+            result.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+</script>
+</html>

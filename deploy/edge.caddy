@@ -1,0 +1,20 @@
+# BEGIN PIANO TRAINER STUDIO
+https://piano.example.lan {
+    tls internal
+    route {
+        @outside_lan not remote_ip private_ranges
+        respond @outside_lan "Private network access is required." 403
+        request_body {
+            max_size 58720256
+        }
+        reverse_proxy piano-trainer:8080
+    }
+}
+http://piano.example.lan {
+    route {
+        @outside_lan not remote_ip private_ranges
+        respond @outside_lan "Private network access is required." 403
+        redir https://piano.example.lan{uri} permanent
+    }
+}
+# END PIANO TRAINER STUDIO

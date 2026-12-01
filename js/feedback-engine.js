@@ -1322,6 +1322,7 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
         }
         drawExpectedNoteFeedback(expected, true, currentMeasureIdx);
         AppState.score.correct++;
+        globalThis.PianoPractice?.grade(1, 0, 0);
         consumedReservationMidis.push(expected.midi);
     });
 
@@ -1400,6 +1401,7 @@ function creditQueuedRealtimeAttack(midi, eventTime) {
     target.recoveredAt = eventTime;
     AppState.score.wrong--;
     AppState.score.correct++;
+    globalThis.PianoPractice?.grade(1, 0, -1);
     for (const marker of target.missedMarkers || []) {
         const index = AppState.releasedIncorrectFeedback.lastIndexOf(marker);
         if (index >= 0) {
@@ -1443,6 +1445,7 @@ function processMissedNotes() {
         } : null;
     }
     if (missedCount > 0) {
+        globalThis.PianoPractice?.grade(0, 0, missedCount);
         updateScoreDisplay();
     }
 }

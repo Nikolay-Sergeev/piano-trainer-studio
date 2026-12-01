@@ -16,6 +16,8 @@ The previously reproduced runtime defects FIX-001–FIX-007 have implementations
 
 ## Things still to test or investigate
 
+- [ ] **Self-hosting device acceptance.** Verify LAN HTTPS, cookie and upload handling, direct Casio USB MIDI, practice modes and fullscreen in MIDIWeb on the actual iPad against the completed server-backed release. [Compatibility checklist](IPAD_SETUP.md)
+
 - Check the [PDF beat guide](COMPANION_PDF.md#beat-guide-trial-and-guitar-trainer-handoff) on physical piano. Try the [spacing choices](COMPANION_PDF.md#space-above-the-staff) at your usual playing zoom.
   - The reader now identifies a separate first-note position from supported PDF text glyphs. Chrome verified the Arirang opening bar and full-box fallback. Check additional system starts and exports in practice.
 

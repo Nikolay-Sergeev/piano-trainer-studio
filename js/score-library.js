@@ -502,6 +502,33 @@ const ScoreLibrary = {
             foldersAdded: folderRows.filter(row => !row.target).length, foldersReused: folderRows.filter(row => row.target).length };
     },
 
+    buildMergeChanges(plan, current) {
+        const folderIds = new Set(current.folders.map(item => item.id));
+        const scoreIds = new Set(current.scores.map(item => item.id));
+        const allocate = (wanted, used) => { let id = wanted; while (used.has(id)) id = makeLibraryId(); used.add(id); return id; };
+        const remember = (target, source, pdf) => {
+            const mergeIds = [...new Set([...(target.mergeIds || []), source.id, ...(source.mergeIds || [])])];
+            if (pdf || JSON.stringify(mergeIds) !== JSON.stringify(target.mergeIds || []))
+                return { record: { ...target, mergeIds, ...(pdf ? {pdf} : {}) }, pdf };
+            return null;
+        };
+        const folders = [], scores = [], folderMap = new Map();
+        for (const { incoming, target } of plan.folderRows) {
+            const id = target ? target.id : allocate(incoming.id, folderIds);
+            folderMap.set(incoming.id, id);
+            const change = target ? remember(target, incoming) : { record: { ...incoming, id }, added: true };
+            if (change) folders.push(change);
+        }
+        for (const { incoming, target } of plan.scoreRows) {
+            const pdf = !target?.pdf && incoming.pdf;
+            const change = target ? remember(target, incoming, pdf) : {
+                record: { ...incoming, id: allocate(incoming.id, scoreIds), folderId: folderMap.get(incoming.folderId) || null }, added: true, pdf
+            };
+            if (change) scores.push(change);
+        }
+        return { folders, scores };
+    },
+
     async applyBackupMerge(prepared, choices = {}) {
         const plan = this.planBackupMerge(prepared, choices);
         let failure;
@@ -512,31 +539,12 @@ const ScoreLibrary = {
                     if (++reads !== 2) return;
                     try {
                         if (this.mergeSnapshotKey(current) !== prepared.snapshotKey) throw new Error('The library changed while the preview was open. Choose the backup again to refresh the preview.');
-                        const folderIds = new Set(current.folders.map(item => item.id));
-                        const scoreIds = new Set(current.scores.map(item => item.id));
-                        const allocate = (wanted, used) => { let id = wanted; while (used.has(id)) id = makeLibraryId(); used.add(id); return id; };
-                        const remember = (target, source, store, pdf) => {
-                            const mergeIds = [...new Set([...(target.mergeIds || []), source.id, ...(source.mergeIds || [])])];
-                            if (pdf || JSON.stringify(mergeIds) !== JSON.stringify(target.mergeIds || []))
-                                store.put({ ...target, mergeIds, ...(pdf ? {pdf} : {}) });
-                        };
-                        const folderMap = new Map();
-                        for (const row of plan.folderRows) {
-                            if (row.target) {
-                                folderMap.set(row.incoming.id, row.target.id);
-                                remember(row.target, row.incoming, stores.folders);
-                            } else {
-                                const id = allocate(row.incoming.id, folderIds);
-                                folderMap.set(row.incoming.id, id);
-                                stores.folders.add({ ...row.incoming, id });
-                            }
-                        }
+                        const changes = this.buildMergeChanges(plan, current);
                         const needed = new Set();
-                        for (const row of plan.scoreRows) {
-                            const pdf = !row.target?.pdf && row.incoming.pdf;
+                        for (const { record, added } of changes.folders) stores.folders[added ? 'add' : 'put'](record);
+                        for (const { record, added, pdf } of changes.scores) {
+                            stores.scores[added ? 'add' : 'put'](record);
                             if (pdf) needed.add(pdf.hash);
-                            if (row.target) remember(row.target, row.incoming, stores.scores, pdf);
-                            else stores.scores.add({ ...row.incoming, id: allocate(row.incoming.id, scoreIds), folderId: folderMap.get(row.incoming.folderId) || null });
                         }
                         for (const hash of needed) LibraryPDF.store(stores.pdfs, hash, prepared.incoming.pdfs.get(hash)).catch(error => {
                             failure = error;

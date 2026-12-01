@@ -86,6 +86,7 @@ function requestLibraryTitle(defaultTitle, copy) {
 }
 
 async function cacheScoreSearchTitle(score) {
+    if (score.rawData == null) return;
     // The drawer can initialize before the core classic script has loaded.
     // Do not cache that temporary lack of an MXL extractor as missing metadata.
     if (score.fileType === 'mxl' && typeof extractMusicXmlFromMxl !== 'function') return;
@@ -237,7 +238,7 @@ async function updateScoresActionButtonsState(scores = null) {
     try {
         const savedScores = scores || (rawData == null ? [] : await ScoreLibrary.getAllScores());
         const current = savedScores.find(score => score.id === AppState.currentScoreLibraryId && ScoreLibrary.sameScoreData(score.rawData, rawData));
-        const match = current || (rawData == null ? null : await ScoreLibrary.findMatchingScore(rawData, savedScores));
+        const match = current || (rawData == null ? null : await ScoreLibrary.findMatchingScore(rawData, savedScores, AppState.currentScoreOriginalBytes, AppState.currentScoreLibraryId));
         const demo = rawData == null || match ? null : (await ScoreLibrary.getDemoScores().catch(() => [])).find(item => ScoreLibrary.sameScoreData(item.rawData, rawData));
         if (generation !== currentScoreStatusGeneration || rawData !== AppState.currentScoreData) return;
         const updatePdf = match && window.CompanionPDF?.needsLibrarySave(match.id);
@@ -624,7 +625,8 @@ function toggleScoreLibrarySelection(scoreId) {
 function getFilteredLibraryScores(scores, activeFolderId) {
     return (scores || []).filter(score => {
         const query = String(AppState.scoreLibrarySearch || '').trim().toLowerCase();
-        if (![score.title, score.fileName, scoreSearchTitles.get(score.id)?.title].join(' ').toLowerCase().includes(query)) return false;
+        if (![score.title, score.composer, score.fileName, scoreSearchTitles.get(score.id)?.title].join(' ').toLowerCase().includes(query)) return false;
+        if (globalThis.PianoStudio && !PianoStudio.matchesFilter(score)) return false;
         if (activeFolderId === '__all__') return !score.isDemo;
         if (activeFolderId === '__unfiled__' || activeFolderId == null) return !score.folderId;
         return score.folderId === activeFolderId;
@@ -788,6 +790,7 @@ function showScoreRowActionMenu(score) {
     return buildActionMenu({
         titleText: String(score?.title || getScoreDisplayTitle(score?.fileName || '') || 'Untitled Score').trim() || 'Untitled Score',
         items: [
+            ...(globalThis.PianoStudio ? [{ value: 'details', label: 'Score details' }, { value: 'resume', label: 'Resume practice' }] : []),
             { value: 'rename', label: 'Rename' },
             { value: 'move', label: 'Move' },
             { value: 'download', label: score.fileType === 'mxl' ? 'Download saved MXL' : 'Download saved MusicXML' },
@@ -801,7 +804,7 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
     const resolvedTitle = String(score.title || getScoreDisplayTitle(score.fileName || '') || 'Untitled Score').trim() || 'Untitled Score';
     const resolvedFileName = String(score.fileName || '').trim();
     const showFileNameMeta = shouldShowScoreFileName(resolvedTitle, resolvedFileName);
-    const metaText = showFileNameMeta ? resolvedFileName : '';
+    const metaText = [score.composer, score.difficulty, score.status, score.lastPracticedAt ? new Date(score.lastPracticedAt).toLocaleDateString() : '', showFileNameMeta ? resolvedFileName : ''].filter(Boolean).join(' · ');
 
     const buildRowContent = ({ includeLoadedBadge = false } = {}) => {
         const content = document.createElement('div');
@@ -872,12 +875,13 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
                 fileType: fullScore.fileType,
                 libraryScoreId: score.isDemo ? null : fullScore.id,
                 libraryPdf: fullScore.pdf,
+                originalBytes: fullScore.originalBytes,
                 title: fullScore.title
             });
             closeScoresDrawer();
         } catch (err) {
             console.error('Could not open library score', err);
-            setLibraryStatus('Could not open this saved score. Restore browser storage access and retry; do not clear site data.', 'error');
+            setLibraryStatus('Could not open this saved score. Check the connection and try again.', 'error');
         }
     });
 
@@ -894,11 +898,13 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
         e.stopPropagation();
 
         const action = await showScoreRowActionMenu(score);
+        if (action === 'details') { PianoStudio.editScore(score); return; }
+        if (action === 'resume') { PianoStudio.resumeScore(score); return; }
         if (action === 'download') {
             try {
                 const saved = await ScoreLibrary.getScoreById(score.id);
                 if (!saved) throw new Error('Score no longer exists.');
-                downloadLibraryData(saved.rawData, saved.fileName, saved.fileType === 'mxl' ? 'application/vnd.recordare.musicxml' : 'application/vnd.recordare.musicxml+xml');
+                downloadLibraryData(saved.originalBytes || saved.rawData, saved.fileName, saved.fileType === 'mxl' ? 'application/vnd.recordare.musicxml' : 'application/vnd.recordare.musicxml+xml');
             } catch (error) { window.alert(error.message || 'Could not download score.'); }
             return;
         }
@@ -1129,7 +1135,7 @@ async function refreshScoresDrawer() {
         if (generation !== scoresDrawerRefreshGeneration) return;
         libraryList.innerHTML = '';
         const message = document.createElement('p');
-        message.textContent = 'Saved library unavailable. Your scores have not been cleared. You can still open a file or play a demo. Restore browser storage access and retry; do not clear site data.';
+        message.textContent = 'Saved library unavailable. Your scores have not been cleared. You can still open a file or play a demo. Check the connection and try again.';
         libraryList.appendChild(message);
         const retry = document.createElement('button');
         retry.textContent = 'Retry library';
@@ -1163,8 +1169,8 @@ async function importFilesToLibrary(files) {
                 const useConverter = window.MidiImport && typeof window.MidiImport.isConverterImportFileName === 'function'
                     && window.MidiImport.isConverterImportFileName(file.name || '');
                 const scoreFile = useConverter ? await window.MidiImport.convertFileToScore(file) : await readScoreFile(file);
-                if (await ScoreLibrary.findMatchingScore(scoreFile.rawData, existing)) { skipped++; continue; }
-                const saved = await ScoreLibrary.saveScore({ ...scoreFile, folderId: selectedFolderId });
+                if (await ScoreLibrary.findMatchingScore(scoreFile.rawData, existing, scoreFile.originalBytes)) { skipped++; continue; }
+                const saved = await ScoreLibrary.saveScore({ ...scoreFile, ...(window.PianoAPI && !useConverter ? { title: undefined } : {}), folderId: selectedFolderId, reuseMatching: Boolean(window.PianoAPI) });
                 existing.push(saved);
                 added++;
             } catch (error) {
@@ -1183,13 +1189,13 @@ async function importFilesToLibrary(files) {
 async function saveCurrentScoreToLibrary({ copy = false } = {}) {
     if (AppState.currentScoreData == null) return;
     // Capture the source before awaiting dialogs; a later score load must not change what is saved.
-    const source = { rawData: AppState.currentScoreData, fileName: AppState.currentScoreFileName,
+    const source = { rawData: AppState.currentScoreData, originalBytes: AppState.currentScoreOriginalBytes, fileName: AppState.currentScoreFileName,
         fileType: AppState.currentScoreFileType, title: AppState.currentScoreTitle,
         preferredId:AppState.currentScoreLibraryId, attachment:window.CompanionPDF?.attachment() };
     await runLibraryOperation(async () => {
         const scores = await ScoreLibrary.getAllScores();
         const match = scores.find(s => s.id === source.preferredId && ScoreLibrary.sameScoreData(source.rawData,s.rawData)) ||
-            await ScoreLibrary.findMatchingScore(source.rawData, scores);
+            await ScoreLibrary.findMatchingScore(source.rawData, scores, source.originalBytes, source.preferredId);
         if (match && !copy && !source.attachment) { setLibraryStatus(`Already saved as ${match.title}. Use Save a copy for another entry.`); return; }
         const defaultTitle = match?.title || source.title || getScoreDisplayTitle(source.fileName || 'Untitled Score');
         const updating = match && !copy;
@@ -1200,10 +1206,11 @@ async function saveCurrentScoreToLibrary({ copy = false } = {}) {
         const saved = await ScoreLibrary.saveScore({ title, folderId: selectedFolderId,
             fileName: source.fileName || `${title}.xml`,
             fileType: source.fileType || getScoreFileTypeFromName(source.fileName || ''),
-            rawData: source.rawData, lastOpenedAt: Date.now(), attachment:source.attachment, reuseMatching:!copy, preferredId:match?.id });
+            rawData: source.rawData, originalBytes: source.originalBytes, lastOpenedAt: Date.now(), attachment:source.attachment, reuseMatching:!copy, preferredId:match?.id });
         if (AppState.currentScoreData === source.rawData && AppState.currentScoreLibraryId === source.preferredId) {
             AppState.currentScoreLibraryId = saved.id;
             AppState.currentScoreTitle = saved.title;
+            globalThis.PianoStudio?.scoreChanged();
             if (source.attachment) window.CompanionPDF?.bindSaved(saved.id, source.attachment);
         }
         setScoreLibraryManageMode(false);

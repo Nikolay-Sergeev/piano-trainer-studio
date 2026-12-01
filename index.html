@@ -2,13 +2,12 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Piano Trainer Studio – MIDI Piano Practice &amp; Sight-Reading Trainer</title>
     <meta name="description" content="Free MIDI piano practice and sight-reading trainer. Load MusicXML sheet music, get real-time note feedback, and practice with wait-for-correct-note mode.">
-    <link rel="canonical" href="https://pianotrainerstudio.com/">
 
     <meta name="theme-color" content="#05070d">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -21,7 +20,7 @@
 
     <script>
         (function () {
-            const FALLBACK_ASSET_VERSION = '1.61';
+            const FALLBACK_ASSET_VERSION = '1.61-lan.1';
             const VERSION_JSON_PATH = 'version.json';
             let assetVersion = FALLBACK_ASSET_VERSION;
             let versionManifest = null;
@@ -59,6 +58,32 @@
     </script>
 </head>
 <body>
+
+    <header id="piano-nav" hidden>
+        <nav aria-label="Studio">
+            <button type="button" data-piano-page="home">Home</button>
+            <button type="button" data-piano-page="library">Library</button>
+            <button type="button" data-piano-page="practice">Practice</button>
+            <button type="button" data-piano-page="progress">Progress</button>
+        </nav>
+        <div class="piano-account-controls">
+            <button type="button" id="piano-midi">MIDI</button>
+            <button type="button" id="piano-account">Account</button>
+        </div>
+    </header>
+    <div id="piano-status" hidden><span id="piano-sync-status" role="status"></span> <span id="piano-attempt-status" role="status"></span></div>
+    <main id="piano-screen" hidden></main>
+    <div id="piano-practice" aria-label="Practice controls" hidden>
+        <strong id="piano-piece">No score selected</strong>
+        <div class="piano-mode-buttons" role="group" aria-label="Mode">
+            <button type="button" data-piano-mode="wait">Learn</button>
+            <button type="button" data-piano-mode="realtime">Rhythm</button>
+            <button type="button" data-piano-mode="follow">Follow Me</button>
+            <button type="button" data-piano-mode="listen">Listen</button>
+        </div>
+        <button type="button" id="piano-focus" aria-pressed="false">Hide navigation</button>
+    </div>
+    <dialog id="piano-dialog"></dialog>
 
     <nav id="static-menu">
         <div class="menu-left">
@@ -837,6 +862,7 @@
         <input type="file" id="input-led-calibration-import" accept=".json,application/json" class="hidden">
     </div>
 
+    <script>document.write('<script src="js/server-api.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/storage.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/trainer-state.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/transpose/transpose-engine.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
@@ -845,6 +871,7 @@
     <script>document.write('<script src="js/content-fingerprint.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/library-pdf.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/score-library.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
+    <script>document.write('<script src="js/server-library.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/scores-ui.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/led.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/midi.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
@@ -861,19 +888,7 @@
     <script>document.write('<script src="js/numeric-controls.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
     <script>document.write('<script src="js/appearance.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
 
-<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ef0ca1099134ab6b1d3f52afe503920"}'></script><!-- End Cloudflare Web Analytics -->
-
-
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-F4KZ7LN1Y4"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-
-  gtag('config', 'G-F4KZ7LN1Y4');
-</script>
-
-
+    <script>document.write('<script src="js/practice-history.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
+    <script>document.write('<script src="js/studio.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
 </body>
 </html>
