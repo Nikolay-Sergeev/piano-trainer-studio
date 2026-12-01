@@ -533,10 +533,11 @@ function handleSettingsBackupImportFile(file) {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
         try {
             const payload = JSON.parse(String(reader.result || '{}'));
             importSettingsBackupPayload(payload);
+            if (globalThis.PianoAPI) await PianoAPI.flushPreferences();
             window.alert('Settings imported. The app will now reload to apply them.');
             window.location.reload();
         } catch (err) {

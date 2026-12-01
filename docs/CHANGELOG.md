@@ -1,8 +1,8 @@
 # Change history and future update records
 
-## 2026-12-01 — Prepare the LAN compatibility preview
+## 2026-12-02 — Self-hosted Piano Trainer Studio
 
-Serve the v1.61 frontend with Docker and Caddy for direct iPad and Casio acceptance. A separate diagnostic checks the secure cookie and disposable upload round trip. [Self-hosting and phase gate](SELF_HOSTING.md)
+The LAN release adds a local account, a server-backed MusicXML and MXL library, companion PDF persistence, practice history, and iPad navigation. The existing trainer still renders notation and grades MIDI on the device. Daily backups preserve the SQLite database and the exact score and PDF bytes. [Self-hosting](SELF_HOSTING.md) · [Storage](SERVER_STORAGE.md) · [Backup and restore](BACKUP_RESTORE.md)
 
 ## v1.61 — Two-measure feedback and mistake review
 

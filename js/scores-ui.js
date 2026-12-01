@@ -875,6 +875,7 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
                 fileType: fullScore.fileType,
                 libraryScoreId: score.isDemo ? null : fullScore.id,
                 libraryPdf: fullScore.pdf,
+                demoId: fullScore.demoId,
                 originalBytes: fullScore.originalBytes,
                 title: fullScore.title
             });

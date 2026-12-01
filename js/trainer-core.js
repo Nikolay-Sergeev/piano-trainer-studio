@@ -1241,7 +1241,7 @@ function getOsmdLoadPayload(rawData, fileType = 'xml', fileName = 'Untitled Scor
 
 
 
-async function loadScoreIntoApp(rawData, { fileName = 'Untitled Score', fileType = 'xml', libraryScoreId = null, libraryPdf = null, title = null, originalRawData = undefined, originalFileName = undefined, originalFileType = undefined, originalBytes = null, skipTransposeReset = false } = {}) {
+async function loadScoreIntoApp(rawData, { fileName = 'Untitled Score', fileType = 'xml', libraryScoreId = null, libraryPdf = null, demoId = null, title = null, originalRawData = undefined, originalFileName = undefined, originalFileType = undefined, originalBytes = null, skipTransposeReset = false } = {}) {
     try {
         window.SpeedTrainer?.setReady(false);
         resetPlaybackForLoadedScore();
@@ -1299,6 +1299,7 @@ async function loadScoreIntoApp(rawData, { fileName = 'Untitled Score', fileType
         AppState.currentScoreFileType = fileType || getScoreFileTypeFromName(fileName);
         AppState.currentScoreOriginalFileType = resolvedOriginalFileType;
         AppState.currentScoreLibraryId = libraryScoreId ?? null;
+        AppState.currentPracticeDemoId = demoId;
         AppState.currentScoreTitle = title || getScoreDisplayTitle(fileName || '');
         window.SpeedTrainer?.setReady(!!osmd.cursor?.Iterator && !osmd.cursor.Iterator.EndReached);
         window.CompanionPDF?.scoreReady();
@@ -4532,7 +4533,7 @@ LedEngine.init();
 WLEDController.clearLastSignature();
 initLedOutputControls();
 applyPersistedTrainerAndSettingsPreferences();
-if (typeof consumePendingFirstRunNotice === 'function' && consumePendingFirstRunNotice()) {
+if (!globalThis.PianoAPI && typeof consumePendingFirstRunNotice === 'function' && consumePendingFirstRunNotice()) {
     window.setTimeout(() => {
         if (window.IntroUI?.maybeShowFirstRunIntro) {
             window.IntroUI.maybeShowFirstRunIntro();

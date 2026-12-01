@@ -13,9 +13,9 @@
     const savedSettings = new Map();
 
     try {
-        for (const key of Object.keys(localStorage)) {
+        for (const key of appPracticeQueueStorage.keys()) {
             if (!key.startsWith(prefix)) continue;
-            const item = JSON.parse(localStorage.getItem(key));
+            const item = JSON.parse(appPracticeQueueStorage.getItem(key));
             if (item?.id === key.slice(prefix.length)) queue.set(item.id, item);
         }
     } catch { /* The in-memory queue is available when browser storage is restricted. */ }
@@ -42,7 +42,7 @@
                     return;
                 }
                 queue.delete(id);
-                try { localStorage.removeItem(prefix + id); } catch { /* Already acknowledged by the server. */ }
+                try { appPracticeQueueStorage.requireStorage().removeItem(prefix + id); } catch { /* Already acknowledged by the server. */ }
                 updatePending();
             }
         })();
@@ -51,7 +51,7 @@
 
     function persist(data) {
         queue.set(data.id, data);
-        try { localStorage.setItem(prefix + data.id, JSON.stringify(data)); } catch {
+        try { appPracticeQueueStorage.requireStorage().setItem(prefix + data.id, JSON.stringify(data)); } catch {
             api.updateStatus('Keep this tab open until practice syncs');
         }
         updatePending();
@@ -59,7 +59,7 @@
     }
 
     function settings() {
-        const scoreId = AppState.currentScoreLibraryId;
+        const scoreId = AppState.currentScoreLibraryId || AppState.currentPracticeDemoId;
         if (!scoreId) return null;
         const { left, right } = AppState.practice;
         const hands = left && right ? 'both' : left ? 'left' : right ? 'right' : 'none';
@@ -76,6 +76,7 @@
         const value = settings();
         if (!value) return;
         api.setPreference('continuePractice', value);
+        if (!AppState.currentScoreLibraryId) return;
         const serialized = JSON.stringify(value);
         if (savedSettings.get(value.scoreId) === serialized && !pendingSettings.has(value.scoreId)) return;
         pendingSettings.set(value.scoreId, value);

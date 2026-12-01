@@ -43,7 +43,12 @@ function createPreferenceStorage(getStorage, label) {
             if (!failure) try { getStorage().removeItem(key); } catch (error) { unavailable(error); }
         },
         keys() {
-            try { return Object.keys(requireStorage()); }
+            try {
+                const storage = requireStorage();
+                return Number.isSafeInteger(storage.length) && typeof storage.key === 'function'
+                    ? Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter(key => key !== null)
+                    : Object.keys(storage);
+            }
             catch (error) { unavailable(error); throw error; }
         },
         requireStorage,
@@ -73,3 +78,4 @@ function createPreferenceStorage(getStorage, label) {
 }
 const appLocalStorage = createPreferenceStorage(() => window.PianoAPI?.state || window.localStorage, 'Preference storage');
 const appSessionStorage = createPreferenceStorage(() => window.sessionStorage, 'Session storage');
+const appPracticeQueueStorage = createPreferenceStorage(() => window.localStorage, 'Practice queue storage');

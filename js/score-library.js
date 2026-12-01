@@ -569,7 +569,7 @@ const ScoreLibrary = {
                 if (!response.ok) throw new Error('Could not load demo scores.');
                 return response.json();
             }).then(payload => payload.scores.map((score, index) => ({
-                ...score, id: '__demo_' + index, folderId: '__demos__', isDemo: true,
+                ...score, ...(globalThis.PianoAPI ? { demoId: `demo-${score.id}` } : {}), id: '__demo_' + index, folderId: '__demos__', isDemo: true,
                 rawData: deserializeScoreRawData(score.rawData)
             }))).catch(error => { this.demoPromise = null; throw error; });
         }

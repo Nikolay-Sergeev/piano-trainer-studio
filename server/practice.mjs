@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { ensure, id, integer, object, string } from './http.mjs';
 
+const demos = new Map(JSON.parse(readFileSync(new URL('../assets/Starter_Scores.json', import.meta.url), 'utf8')).scores
+    .map(score => [`demo-${score.id}`, { title: score.title }]));
 const modes = ['wait', 'realtime', 'follow', 'listen'];
 const hands = ['left', 'right', 'both', 'none'];
 const dayMs = 86400000;
@@ -10,7 +13,7 @@ export function recordAttempt(store, user, input) {
     const existing = store.db.prepare('SELECT details FROM attempts WHERE user_id=? AND id=?').get(user, key);
     if (existing) return JSON.parse(existing.details);
     const scoreId = id(input.scoreId);
-    const score = JSON.parse(store.getScoreRow(user, scoreId).metadata);
+    const score = demos.get(scoreId) || JSON.parse(store.getScoreRow(user, scoreId).metadata);
     ensure(modes.includes(input.mode) && hands.includes(input.hands), 'Invalid practice mode or hands.');
     const start = integer(input.startedAt, 1, Date.now() + 300000, 'start time');
     const end = integer(input.endedAt, start, Date.now() + 300000, 'end time');

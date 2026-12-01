@@ -1,0 +1,93 @@
+// Run only with a disposable self-hosted account and library.
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const origin = process.env.PT_TEST_ORIGIN;
+const username = process.env.PT_TEST_USERNAME;
+const passwordFile = process.env.PT_TEST_PASSWORD_FILE;
+if (!origin || !username || !passwordFile) throw new Error('Set PT_TEST_ORIGIN, PT_TEST_USERNAME and PT_TEST_PASSWORD_FILE for a disposable account.');
+const password = readFileSync(passwordFile, 'utf8').trim();
+const title = `Browser Study ${randomUUID().slice(0, 8)}`;
+const score = readFileSync(path.join(__dirname, 'fixtures', 'wide-measure.musicxml'), 'utf8')
+    .replace(/<work-title>[^<]+<\/work-title>/, `<work-title>${title}</work-title>`);
+const version = require('../version.json').version;
+
+(async () => {
+    const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
+    try {
+        const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+        const page = await context.newPage();
+        const errors = [];
+        const external = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.route('**/*', route => {
+            const url = new URL(route.request().url());
+            if (/^https?:$/.test(url.protocol) && url.origin !== origin) {
+                external.push(url.hostname);
+                return route.abort();
+            }
+            return route.continue();
+        });
+        await page.addInitScript(() => Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined }));
+        await page.goto(origin);
+        assert.match(page.url(), /\/login$/);
+        assert.equal(await page.evaluate(() => isSecureContext), true);
+        await page.getByLabel('Username').fill(username);
+        await page.getByLabel('Password', { exact: true }).fill(password);
+        await page.getByLabel('Remember me').check();
+        await page.getByRole('button', { name: 'Sign in' }).click();
+        await page.getByRole('heading', { name: 'Continue practicing' }).waitFor();
+        assert.equal(await page.evaluate(() => window.__PT_ASSET_VERSION__), version);
+        const session = (await context.cookies()).find(cookie => cookie.name === '__Host-piano-session');
+        assert(session?.secure && session?.httpOnly && session.sameSite === 'Strict');
+        if (await page.locator('#btn-help-got-it').isVisible()) await page.locator('#btn-help-got-it').click();
+        await page.getByRole('button', { name: 'Library', exact: true }).first().click();
+        await page.locator('#scores-panel.is-open:not(.hidden)').waitFor();
+        const imported = page.waitForResponse(response => response.url().endsWith('/api/v1/scores') && response.request().method() === 'POST');
+        await page.locator('#score-import-input').setInputFiles({ name: `${title}.musicxml`, mimeType: 'application/xml', buffer: Buffer.from(score) });
+        const result = await imported;
+        assert.equal(result.status(), 201, await result.text());
+        const entry = await result.json();
+        await page.locator('#scores-panel .scores-item-button:visible').filter({ hasText: entry.title }).first().click();
+        await page.waitForFunction(id => AppState.currentScoreLibraryId === id && !!document.querySelector('#osmd-container svg'), entry.id);
+        await page.locator('[data-piano-mode=wait]').click();
+        await page.locator('#btn-play').click();
+        await page.waitForFunction(() => AppState.isPlaying && !AppState.countInActive && AppState.expectedNotes.length > 0);
+        const grading = await page.evaluate(() => {
+            const pitches = AppState.expectedNotes.map(note => note.midi);
+            let wrongPitch = 60;
+            while (pitches.includes(wrongPitch)) wrongPitch++;
+            const target = AppState.currentExpectedContext.enrolledTime;
+            triggerVirtualKey(wrongPitch, true, 'ui');
+            triggerVirtualKey(wrongPitch, false, 'ui');
+            const stayed = AppState.currentExpectedContext.enrolledTime === target;
+            for (const pitch of pitches) triggerVirtualKey(pitch, true, 'ui');
+            for (const pitch of pitches) triggerVirtualKey(pitch, false, 'ui');
+            return { stayed, correct: AppState.score.correct, wrong: AppState.score.wrong };
+        });
+        assert(grading.stayed && grading.correct > 0 && grading.wrong > 0, JSON.stringify(grading));
+        await context.setOffline(true);
+        await page.locator('#btn-play').click();
+        await page.getByText('1 practice result pending sync').waitFor();
+        await context.setOffline(false);
+        await page.waitForFunction(() => !document.getElementById('piano-attempt-status').textContent);
+        await page.getByRole('button', { name: 'Progress', exact: true }).click();
+        await page.getByRole('cell', { name: entry.title, exact: true }).waitFor();
+        await page.setViewportSize({ width: 820, height: 1180 });
+        await page.getByRole('button', { name: 'Home', exact: true }).click();
+        await page.getByRole('button', { name: 'Resume', exact: true }).click();
+        await page.waitForFunction(id => AppState.currentScoreLibraryId === id && AppState.mode === 'wait', entry.id);
+        const attempts = await page.evaluate(async () => (await fetch('/api/v1/practice/attempts')).json());
+        assert.equal(attempts.filter(attempt => attempt.scoreId === entry.id).length, 1);
+        await page.getByRole('button', { name: 'Account', exact: true }).click();
+        await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+        await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
+        assert.equal(await page.evaluate(async id => (await fetch(`/api/v1/scores/${id}/file`)).status, entry.id), 401);
+        assert.deepEqual(errors, []);
+        assert.deepEqual(external, []);
+        console.log('Chrome passed sign-in, LAN-only requests, score upload and rendering, Wait grading, offline practice retry, progress, portrait resume and post-logout file denial.');
+    } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

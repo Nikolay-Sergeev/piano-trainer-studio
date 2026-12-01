@@ -26,7 +26,7 @@
         return Object.assign(document.createElement(tag), { ...(text == null ? {} : { textContent: text }), ...props });
     }
     function button(text, fn, className = '') {
-        return element('button', text, { type: 'button', onclick: fn, className });
+        return element('button', text, { type: 'button', onclick(event) { event.stopPropagation(); fn(event); }, className });
     }
     function showText(message) {
         screen.append(element('p', message, { className: 'piano-empty' }));
@@ -81,9 +81,11 @@
     async function renderHome(token) {
         const [scores, stats] = await Promise.all([ScoreLibrary.getAllScores(), api.request(`practice/statistics?${boundaries()}`)]);
         if (token !== generation) return;
+        const demos = await practicedDemos(stats);
+        if (token !== generation) return;
         const last = api.session.preferences.continuePractice;
-        const choice = scores.find(score => score.id === last?.scoreId);
-        const recent = scores.filter(score => score.lastPracticedAt).sort((a, b) => b.lastPracticedAt - a.lastPracticedAt);
+        const choice = [...scores, ...demos].find(score => score.id === last?.scoreId);
+        const recent = [...scores, ...demos].filter(score => score.lastPracticedAt).sort((a, b) => b.lastPracticedAt - a.lastPracticedAt);
         const top = element('section', null, { className: 'piano-card piano-continue' });
         top.append(element('h2', 'Continue practicing'));
         if (choice) {
@@ -115,8 +117,17 @@
         return wrapper;
     }
 
+    async function practicedDemos(stats) {
+        const played = new Map(stats.scores.filter(item => item.scoreId.startsWith('demo-')).map(item => [item.scoreId, item.lastPracticedAt]));
+        const active = api.session.preferences.continuePractice?.scoreId;
+        if (!played.size && !active?.startsWith('demo-')) return [];
+        return (await ScoreLibrary.getDemoScores()).filter(score => played.has(score.demoId) || score.demoId === active)
+            .map(score => ({ ...score, id: score.demoId, lastPracticedAt: played.get(score.demoId) }));
+    }
+
     async function renderProgress(token) {
         const [scores, stats] = await Promise.all([ScoreLibrary.getAllScores(), api.request(`practice/statistics?${boundaries()}`)]);
+        const compositions = [...scores, ...await practicedDemos(stats)];
         if (token !== generation) return;
         const cards = element('div', null, { className: 'piano-cards' });
         for (const [label, value] of [['Today', stats.todayMs], ['This week', stats.weekMs], ['All time', stats.totalMs]]) {
@@ -136,13 +147,13 @@
                 if (scoreId) {
                     const accuracy = summary?.bestAccuracy == null ? '—' : `${Math.round(summary.bestAccuracy * 100)}%`;
                     const tempo = summary?.highestTempo ? `${summary.highestTempo} BPM` : '—';
-                    const status = scores.find(s => s.id === scoreId)?.status || 'new';
+                    const status = compositions.find(s => s.id === scoreId)?.status || 'new';
                     details.append(element('p', `Best accuracy ${accuracy} · Highest completed tempo ${tempo} · ${status}`));
                 }
                 details.append(attemptsTable(attempts));
             } catch (error) { details.textContent = error.message; }
         };
-        const chooser = select([['', 'All compositions'], ...scores.map(score => [score.id, score.title])], '', showHistory);
+        const chooser = select([['', 'All compositions'], ...compositions.map(score => [score.id, score.title])], '', showHistory);
         chooser.setAttribute('aria-label', 'Composition history');
         section.append(element('h2', 'Practice history'), chooser, details);
         screen.append(cards, section);
@@ -235,9 +246,10 @@
     }
     async function openScore(id, config) {
         try {
-            const score = await ScoreLibrary.getScoreById(id);
+            const demo = id.startsWith('demo-') ? (await ScoreLibrary.getDemoScores()).find(score => score.demoId === id) : null;
+            const score = demo || await ScoreLibrary.getScoreById(id);
             await navigate('practice');
-            await loadScoreIntoApp(score.rawData, { ...score, libraryScoreId: score.id, libraryPdf: score.pdf, originalBytes: score.originalBytes });
+            await loadScoreIntoApp(score.rawData, { ...score, libraryScoreId: demo ? null : score.id, libraryPdf: score.pdf, originalBytes: score.originalBytes });
             if (config) restore(config);
         } catch (error) { api.updateStatus(error.message); }
     }
@@ -375,7 +387,7 @@
     byId('piano-account').onclick = account;
     byId('piano-midi').onclick = midiDialog;
     libraryFilters();
-    document.querySelectorAll('[data-piano-page]').forEach(control => { control.onclick = () => navigate(control.dataset.pianoPage); });
+    document.querySelectorAll('[data-piano-page]').forEach(control => { control.onclick = event => { event.stopPropagation(); navigate(control.dataset.pianoPage); }; });
     document.querySelectorAll('[data-piano-mode]').forEach(control => { control.onclick = () => switchMode(control.dataset.pianoMode); });
     byId('piano-focus').onclick = event => {
         const hidden = document.body.classList.toggle('piano-focus');
