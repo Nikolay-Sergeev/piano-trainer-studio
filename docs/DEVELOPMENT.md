@@ -327,6 +327,18 @@ Run `node tests/gpx-pickup-browser.cjs` against the local server for generated G
 
 ### Notation layout checks
 
+Run `node tests/wait-row-scroll-browser.cjs` against the local server with Chrome and Playwright. The test unrolls the four-bar grand-staff fixture into a multi-row score. A simulated Web MIDI port sends the printed pitches through the app's registered message handler. Before each row change the test positions the pane, plays the preceding bar, then leaves the new bar unplayed for 1.4 seconds. It checks the cursor and the outer VexFlow staff lines against the visible notation pane. Split runs map the repeated passage to its original two-page PDF and measure both panes independently.
+
+At 1366 × 768 and 3440 × 1440 with 100% zoom, the original Auto-fit view recovered clipped and fully offscreen rows, but moved an already visible row by 386–991 pixels. At 1280 × 600 and 150% zoom, the bottom 7.5 pixels of the bass staff stayed clipped in both notation-only and side-by-side views. In the split case the PDF moved 1,214 pixels while the notation stayed still. Book mode also shifted an already visible row by 404 pixels at laptop size. The [Wait row visibility fix](RENDERING_AND_TRANSPOSE.md#notation-layout) covers these cases.
+
+After the fix, all 28 row transitions passed in desktop Chrome. At 150% the clipped row moved 195 pixels, bringing both staves inside the 408-pixel pane. Across all seven configurations, fully visible rows and manually positioned panes with Auto Scroll off moved zero pixels. Wait held each new measure until more input arrived. These checks use simulated MIDI. Piano Trainer has no companion video layout.
+
+For the timed modes, run `node tests/wait-row-scroll-browser.cjs follow` and `node tests/wait-row-scroll-browser.cjs realtime`. Each case seeks to the bar before a row change, starts playback and plays the preceding bar through the MIDI handler. Follow Me receives the right-hand note and holds the incoming bar until more input. Realtime receives both parts as printed and continues on its clock. The test measures both staves on row entry and again during the bar. Each mode also checks Book mode on the laptop with and without the PDF.
+
+Before the timed-mode fix, both modes left 7.5 pixels of bass staff outside the 408-pixel pane at 150% zoom. The mapped PDF moved 1,214 pixels independently. A visible Auto-fit row moved 386 pixels on the laptop and up to 991 pixels on the ultrawide. A visible Book mode row moved 404 pixels. Fully offscreen rows returned to view, and disabling Auto Scroll preserved manual placement.
+
+After extending the staff visibility check to all modes, all 32 Follow Me, 32 Realtime and 32 Wait for Me cases passed in Chrome. Both staves were visible on entry and during the bar. Visible rows and manually positioned panes moved zero pixels. At 150% zoom the digital pane moved 195 pixels to reveal the clipped staff, with the same 1,214-pixel independent PDF scroll in split view.
+
 The notation layout regression saves 125% before opening any score, reloads the app and measures the rendered SVG scale. It then selects 75% and verifies the next score opens at that scale.
 
 The authored-row test keeps a dense opening measure and its neighbor together at 1440 and 390 pixels. It compares all three engraved measure widths, checks that centered rows fit inside the SVG, and follows the overflow measure and the return to the next line.

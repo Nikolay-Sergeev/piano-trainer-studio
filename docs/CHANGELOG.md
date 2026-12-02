@@ -1,8 +1,18 @@
 # Change history and future update records
 
+## 2026-12-03 — Self-hosted upstream sync
+
+The LAN build incorporates the notation scrolling fixes from upstream `a440ad7`. Its asset version is `1.61-lan.2` so returning browsers download the updated code when the build is deployed.
+
+Chrome passed 96 scrolling scenarios, the desktop and phone notation-layout regression, and the self-hosted HTTPS smoke test with a disposable account. The server persistence test also passed. Physical iPad and Casio acceptance remains pending.
+
 ## 2026-12-02 — Self-hosted Piano Trainer Studio
 
 The LAN release adds a local account, a server-backed MusicXML and MXL library, companion PDF persistence, practice history, and iPad navigation. The existing trainer still renders notation and grades MIDI on the device. Daily backups preserve the SQLite database and the exact score and PDF bytes. [Self-hosting](SELF_HOSTING.md) · [Storage](SERVER_STORAGE.md) · [Backup and restore](BACKUP_RESTORE.md)
+
+## December 1, 2026 — Notation scrolling in all three practice modes
+
+Auto Scroll in Realtime, Wait for Me and Follow Me brings a clipped grand staff into view and holds a fully visible row steady, including during side-by-side PDF practice.
 
 ## v1.61 — Two-measure feedback and mistake review
 
