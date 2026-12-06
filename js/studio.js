@@ -244,14 +244,16 @@
         applyZoom(config.zoom);
         PianoPractice.remember();
     }
-    async function openScore(id, config) {
-        try {
-            const demo = id.startsWith('demo-') ? (await ScoreLibrary.getDemoScores()).find(score => score.demoId === id) : null;
-            const score = demo || await ScoreLibrary.getScoreById(id);
-            await navigate('practice');
-            await loadScoreIntoApp(score.rawData, { ...score, libraryScoreId: demo ? null : score.id, libraryPdf: score.pdf, originalBytes: score.originalBytes });
-            if (config) restore(config);
-        } catch (error) { api.updateStatus(error.message); }
+    function openScore(id, config) {
+        return runScoreOpen(async () => {
+            try {
+                const demo = id.startsWith('demo-') ? (await ScoreLibrary.getDemoScores()).find(score => score.demoId === id) : null;
+                const score = demo || await ScoreLibrary.getScoreById(id);
+                await navigate('practice');
+                await loadScoreIntoApp(score.rawData, { ...score, libraryScoreId: demo ? null : score.id, libraryPdf: score.pdf, originalBytes: score.originalBytes });
+                if (config) restore(config);
+            } catch (error) { api.updateStatus(error.message); }
+        });
     }
 
     function editScore(score) {

@@ -227,6 +227,9 @@ function ensureScoresDrawerOpen() {
 async function updateScoresActionButtonsState(scores = null) {
     const generation = ++currentScoreStatusGeneration;
     const rawData = AppState.currentScoreData;
+    const emptyState = document.getElementById('score-empty-state');
+    if (emptyState) emptyState.hidden = rawData != null;
+
     const save = document.getElementById('btn-scores-save-current');
     const copy = document.getElementById('btn-scores-save-copy');
     const title = document.getElementById('scores-current-title');
@@ -866,7 +869,7 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
     }
     button.appendChild(buildRowContent({ includeLoadedBadge: isLoaded }));
 
-    button.addEventListener('click', async () => {
+    button.addEventListener('click', () => runScoreOpen(async () => {
         try {
             const fullScore = score.isDemo ? score : await ScoreLibrary.getScoreById(score.id);
             if (!fullScore) return;
@@ -884,7 +887,7 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
             console.error('Could not open library score', err);
             setLibraryStatus('Could not open this saved score. Check the connection and try again.', 'error');
         }
-    });
+    }));
 
     row.appendChild(button);
     if (score.isDemo) return row;

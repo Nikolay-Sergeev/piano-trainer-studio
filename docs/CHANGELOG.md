@@ -1,8 +1,18 @@
 # Change history and future update records
 
+## 2026-12-06 — Self-hosted score opening update
+
+The `1.61-lan.4` build incorporates upstream score guidance, file drops onto empty notation, and retry after a score converter download fails. The self-hosted library and Resume controls share the score-opening guard, and the opening grand-staff clef fix remains active.
+
+Chrome verified drop handling, converter retry, opening clefs, and the self-hosted sign-in and practice flows. With a saved score download held open during Resume, a competing drop left the saved score selected.
+
 ## 2026-12-06 — Opening grand-staff clefs
 
 The `1.61-lan.3` build correctly displays both opening clefs when a plain MusicXML score declares them in separate consecutive attribute blocks. Existing library scores such as «Лирика» use the fix when reopened. [Score loading](SCORES_AND_STORAGE.md)
+
+## December 5, 2026 — Open a score by dropping it onto empty notation
+
+Drop one digital score from the desktop to open it for practice. Use **Scores → Open File** to replace an open score, or **Scores → PDF → Attach PDF** to add its printed companion.
 
 ## 2026-12-03 — Self-hosted upstream sync
 
