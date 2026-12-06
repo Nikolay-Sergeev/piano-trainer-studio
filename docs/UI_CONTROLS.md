@@ -1,5 +1,11 @@
 # Menu numeric controls
 
+## Fullscreen practice
+
+Use the expand button in the score to enter fullscreen. The practice bar keeps Play/Pause, the current mode, Tempo, Loop, Accuracy, Keys, and the exit button accessible. At narrow widths, find Tempo and Loop in **More**. **More** also opens Scores, Reset, Practice settings, and Settings. The **View** control stays available when a companion PDF is attached.
+
+**Keys** toggles the saved Virtual Keyboard setting from **More → Display**. When Auto Scroll reveals a section in fullscreen, it makes room for text above the notation if the text and both staves fit. Players can still pan within a visible system. Loop boundaries remain marked in blue and the area outside them uses a lighter tint.
+
 ## Ownership
 
 - `index.html` owns the original menu rows, numeric/range IDs, labels and bounds.

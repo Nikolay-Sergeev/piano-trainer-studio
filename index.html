@@ -20,7 +20,7 @@
 
     <script>
         (function () {
-            const FALLBACK_ASSET_VERSION = '1.61-lan.4';
+            const FALLBACK_ASSET_VERSION = '1.61-lan.5';
             const VERSION_JSON_PATH = 'version.json';
             let assetVersion = FALLBACK_ASSET_VERSION;
             let versionManifest = null;
@@ -103,6 +103,11 @@
             <div class="menu-group transport-group">
                 <button id="btn-play">▶ Play</button>
                 <button id="btn-reset">⏮ Reset</button>
+                <select id="fullscreen-mode" class="fullscreen-only" aria-label="Practice mode">
+                    <option value="wait">Wait for Me</option>
+                    <option value="realtime">Realtime</option>
+                    <option value="follow">Follow Me</option>
+                </select>
             </div>
 
             <div class="menu-separator" aria-hidden="true"></div>
@@ -117,12 +122,14 @@
             <div class="menu-separator" aria-hidden="true"></div>
 
             <div class="menu-group score-display">
-                Score: <span id="live-score">100%</span>
+                <span class="windowed-score-label">Score:</span><span class="fullscreen-only">Accuracy</span>
+                <span id="live-score">100%</span>
             </div>
         </div>
 
         <div class="menu-right">
             <button id="btn-options">⚙ Settings</button>
+            <button type="button" id="btn-fullscreen-keyboard" class="fullscreen-only" aria-label="Virtual keyboard" aria-controls="virtual-keyboard-container" aria-pressed="false">Keys</button>
         </div>
     </nav>
 
@@ -462,6 +469,10 @@
         <fieldset id="fs-more-popup">
             <legend>⋯ More</legend>
             <div class="more-popup-grid">
+                <button type="button" class="fullscreen-only" data-more-control="btn-scores">Scores</button>
+                <button type="button" class="fullscreen-only" data-more-control="btn-reset">Reset</button>
+                <button type="button" class="fullscreen-only" data-more-control="btn-practice">Practice settings</button>
+                <button type="button" class="fullscreen-only" data-more-control="btn-options">Settings</button>
                 <button type="button" id="btn-more-tempo">♪ Tempo</button>
                 <button type="button" id="btn-more-loop">🔁 Loop</button>
                 <button type="button" id="btn-more-audio">🎚 Audio / Routing</button>
@@ -820,7 +831,12 @@
     <div id="score-stage">
         <div id="score-file-hint" role="status"></div>
         <div class="score-overlay-controls" aria-label="Score view controls">
-            <button type="button" id="btn-score-fullscreen" class="score-fullscreen-toggle" aria-label="Enter full screen" aria-pressed="false" title="Enter full screen" data-tooltip="Enter full screen">⛶</button>
+            <button type="button" id="btn-score-fullscreen" class="score-fullscreen-toggle" aria-label="Enter full screen" aria-pressed="false" title="Enter full screen" data-tooltip="Enter full screen">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path class="fullscreen-enter-icon" d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/>
+                    <path class="fullscreen-exit-icon" d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/>
+                </svg>
+            </button>
         </div>
         <div id="music-area" role="region" aria-label="Digital notation" tabindex="0">
           <section id="score-empty-state" class="score-empty-state" aria-labelledby="score-empty-title">

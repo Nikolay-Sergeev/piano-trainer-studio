@@ -195,6 +195,15 @@ function launchFromMore(targetPanel) {
     showToolbarPanel(targetPanel);
 }
 
+morePopup?.querySelectorAll('[data-more-control]').forEach(control => {
+    control.addEventListener('click', event => {
+        event.stopPropagation();
+        closeToolbarPanel(morePopup, true);
+        btnMore.focus({ preventScroll: true });
+        document.getElementById(control.dataset.moreControl).click();
+    });
+});
+
 const btnMoreTempo = document.getElementById('btn-more-tempo');
 if (btnMoreTempo && tempoPopup) {
     btnMoreTempo.addEventListener('click', (e) => {

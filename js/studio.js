@@ -197,6 +197,7 @@
     }
     function updateModeButtons() {
         document.querySelectorAll('[data-piano-mode]').forEach(control => control.setAttribute('aria-pressed', String(control.dataset.pianoMode === (listening ? 'listen' : AppState.mode))));
+        syncFullscreenMode();
     }
     function leaveListen() {
         if (!listening) return;
@@ -383,7 +384,14 @@
             await openScore(score.id, config.continuePractice);
         } catch (error) { api.updateStatus(error.message); }
     }
-    window.PianoStudio = { resumeScore, get listening() { return listening; }, editScore, matchesFilter, midiEvent, scoreChanged };
+    const fullscreenMode = byId('fullscreen-mode');
+    for (const control of document.querySelectorAll('[data-piano-mode]')) {
+        const mode = control.dataset.pianoMode;
+        const option = Array.from(fullscreenMode.options).find(option => option.value === mode);
+        if (option) option.textContent = control.textContent;
+        else fullscreenMode.add(new Option(control.textContent, mode));
+    }
+    window.PianoStudio = { resumeScore, get listening() { return listening; }, switchMode, editScore, matchesFilter, midiEvent, scoreChanged };
     byId('piano-nav').hidden = false;
     byId('piano-status').hidden = false;
     byId('piano-account').onclick = account;

@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-06 — Fullscreen practice layout
+
+The `1.61-lan.5` build gives the score more room with a compact practice bar, an exit button above the sheet, and a Keys toggle. Auto Scroll leaves room for section headings during practice when the whole row fits. The area outside a loop uses a lighter tint in fullscreen.
+
 ## 2026-12-06 — Self-hosted score opening update
 
 The `1.61-lan.4` build incorporates upstream score guidance, file drops onto empty notation, and retry after a score converter download fails. The self-hosted library and Resume controls share the score-opening guard, and the opening grand-staff clef fix remains active.

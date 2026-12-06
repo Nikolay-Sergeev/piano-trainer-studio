@@ -1317,12 +1317,9 @@ fieldset {
     box-shadow: 0 12px 28px rgba(35, 82, 136, 0.18);
 }
 
-body.app-fullscreen-active #music-area {
-    padding-top: 8px;
-}
-
-body.app-fullscreen-active .score-overlay-controls {
-    top: 8px;
+.score-fullscreen-toggle:not(.is-active) .fullscreen-exit-icon,
+.score-fullscreen-toggle.is-active .fullscreen-enter-icon {
+    display: none;
 }
 
 @media (max-width: 900px) {
@@ -5510,3 +5507,73 @@ body > .toolbar-popup, #practice-popup, #options-overlay {
 #led-palette-editor label { display: grid; gap: .2rem; min-width: 0; font-size: .85em; }
 #led-palette-editor input { box-sizing: border-box; width: 100%; min-width: 0; height: 2rem; }
 #led-palette-editor .palette-row[hidden] { display: none; }
+
+/* Fullscreen practice */
+body:not(.app-fullscreen-active) :is(#static-menu, #more-popup) .fullscreen-only,
+body.app-fullscreen-active :is(.score-overlay-controls, .windowed-score-label),
+body.app-fullscreen-active #static-menu :is(#btn-scores, #btn-reset, #btn-practice, #btn-options, .menu-separator),
+body.app-fullscreen-active #static-menu .menu-left:not(:has(#pdf-toggle:not([hidden]))) {
+    display: none;
+}
+
+body.app-fullscreen-active #static-menu {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 8px;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
+}
+
+body.app-fullscreen-active #static-menu :is(.menu-center, .toolbar-popup-launchers) {
+    display: contents;
+}
+
+body.app-fullscreen-active #static-menu .score-display {
+    display: inline-flex;
+    gap: 4px;
+    font-size: .85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+body.app-fullscreen-active #static-menu :is(button, select) {
+    box-sizing: border-box;
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: .85rem;
+}
+
+body.app-fullscreen-active #static-menu .score-fullscreen-toggle {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    border-radius: 8px;
+}
+
+body.app-fullscreen-active #static-menu :is(button, select):focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+}
+
+body.app-fullscreen-active #btn-fullscreen-keyboard[aria-pressed='true'] {
+    background: #d6e8f9;
+    color: #173a55;
+}
+
+body.app-fullscreen-active .notation-loop-shade {
+    fill-opacity: .4;
+}
+
+body.app-fullscreen-active #pdf-pages .pdf-boxes button.outside-loop {
+    background: rgb(65 71 79 / 12%) !important;
+}
+
+@media (min-width: 681px) {
+    body.app-fullscreen-active #static-menu :is(#btn-tempo, #btn-looper) { display: inline-flex; }
+    body.app-fullscreen-active #more-popup :is(#btn-more-tempo, #btn-more-loop) { display: none; }
+}
+
+@media (pointer: coarse) {
+    body.app-fullscreen-active #static-menu :is(button, select) { min-height: 44px; }
+    body.app-fullscreen-active #static-menu .score-fullscreen-toggle { min-width: 44px; }
+}

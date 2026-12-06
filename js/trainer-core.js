@@ -206,11 +206,7 @@ function applyPersistedTrainerAndSettingsPreferences() {
     const autoScrollCheckbox = document.getElementById('check-autoscroll');
     if (autoScrollCheckbox) autoScrollCheckbox.checked = getStoredBool(TRAINER_AUTOSCROLL_STORAGE_KEY, true);
 
-    const keyboardCheckbox = document.getElementById('check-keyboard');
-    const keyboardVisible = getStoredBool(TRAINER_KEYBOARD_STORAGE_KEY, true);
-    if (keyboardCheckbox) keyboardCheckbox.checked = keyboardVisible;
-    const keyboardContainer = document.getElementById('virtual-keyboard-container');
-    if (keyboardContainer) keyboardContainer.classList.toggle('hidden', !keyboardVisible);
+    setVirtualKeyboardVisibility(getStoredBool(TRAINER_KEYBOARD_STORAGE_KEY, true));
 
     AppState.fullscreenOnPlay = getStoredBool(TRAINER_FULLSCREEN_ON_PLAY_STORAGE_KEY, false);
     const fullscreenOnPlayCheckbox = document.getElementById('check-fullscreen-on-play');
@@ -314,10 +310,7 @@ function restoreDefaultPreferences({ reloadDevices = true } = {}) {
     const autoScrollCheckbox = document.getElementById('check-autoscroll');
     if (autoScrollCheckbox) autoScrollCheckbox.checked = true;
 
-    const keyboardCheckbox = document.getElementById('check-keyboard');
-    if (keyboardCheckbox) keyboardCheckbox.checked = true;
-    const keyboardContainer = document.getElementById('virtual-keyboard-container');
-    if (keyboardContainer) keyboardContainer.classList.remove('hidden');
+    setVirtualKeyboardVisibility(true);
 
     AppState.visualPulseEnabled = true;
     const visualPulseCheckbox = document.getElementById('check-visual-pulse');
@@ -2957,6 +2950,7 @@ function checkWaitModeAdvance(attackTime = null) {
 function applyModeSettings() {
     globalThis.SpeedTrainer?.sync();
     applyToneLatencyProfileForMode();
+    syncFullscreenMode();
     const isWait = AppState.mode === 'wait';
     const isFollow = AppState.mode === 'follow';
 
@@ -3079,17 +3073,22 @@ function initLedSimulatorToggleControl() {
 // ===== Score library + drawer workflow =====
 // Extracted to js/score-library.js and js/scores-ui.js
 
-document.getElementById('check-keyboard').addEventListener('change', (e) => {
-    const kbContainer = document.getElementById('virtual-keyboard-container');
-    setStoredBool(TRAINER_KEYBOARD_STORAGE_KEY, e.target.checked);
-    if (e.target.checked) {
-        kbContainer.classList.remove('hidden');
-        renderVirtualKeyboard(); 
-    } else {
-        kbContainer.classList.add('hidden');
-    }
+function setVirtualKeyboardVisibility(visible) {
+    document.getElementById('check-keyboard').checked = visible;
+    document.getElementById('virtual-keyboard-container').classList.toggle('hidden', !visible);
+    document.getElementById('btn-fullscreen-keyboard')?.setAttribute('aria-pressed', String(visible));
+}
+
+document.getElementById('check-keyboard').addEventListener('change', ({target}) => {
+    const visible = target.checked;
+    setStoredBool(TRAINER_KEYBOARD_STORAGE_KEY, visible);
+    setVirtualKeyboardVisibility(visible);
+    if (visible) renderVirtualKeyboard();
     positionLedCalibrationPanel();
-    window.dispatchEvent(new Event('resize')); 
+    window.dispatchEvent(new Event('resize'));
+});
+document.getElementById('btn-fullscreen-keyboard').addEventListener('click', () => {
+    document.getElementById('check-keyboard').click();
 });
 
 document.getElementById('check-feedback').addEventListener('change', (e) => {
@@ -3284,6 +3283,18 @@ document.getElementById('canvas-wrapper').addEventListener('click', (e) => {
 
 const playPauseButton = document.getElementById('btn-play');
 const scoreFullscreenButton = document.getElementById('btn-score-fullscreen');
+const scoreFullscreenOverlay = scoreFullscreenButton?.parentElement;
+const fullscreenModeSelect = document.getElementById('fullscreen-mode');
+
+function syncFullscreenMode() {
+    if (fullscreenModeSelect) fullscreenModeSelect.value = window.PianoStudio?.listening ? 'listen' : AppState.mode;
+}
+
+fullscreenModeSelect?.addEventListener('change', () => {
+    const mode = fullscreenModeSelect.value;
+    if (window.PianoStudio) window.PianoStudio.switchMode(mode);
+    else document.getElementById(`mode-${mode}`)?.click();
+});
 
 function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -3304,15 +3315,26 @@ function isFullscreenActive() {
 
 function syncFullscreenUi() {
     const fullscreenActive = isFullscreenActive();
+    const layoutChanged = fullscreenActive !== document.body.classList.contains('app-fullscreen-active');
     const fullscreenLabel = fullscreenActive ? 'Exit full screen' : 'Enter full screen';
+    const restoreFocus = document.activeElement === scoreFullscreenButton;
     document.body.classList.toggle('app-fullscreen-active', fullscreenActive);
     if (scoreFullscreenButton) {
         scoreFullscreenButton.classList.toggle('is-active', fullscreenActive);
-        scoreFullscreenButton.textContent = fullscreenActive ? '🗗' : '⛶';
+        if (layoutChanged) {
+            if (fullscreenActive) document.getElementById('btn-fullscreen-keyboard').after(scoreFullscreenButton);
+            else scoreFullscreenOverlay.append(scoreFullscreenButton);
+            if (restoreFocus) scoreFullscreenButton.focus({ preventScroll: true });
+        }
         scoreFullscreenButton.setAttribute('aria-label', fullscreenLabel);
-        scoreFullscreenButton.setAttribute('aria-pressed', fullscreenActive ? 'true' : 'false');
+        scoreFullscreenButton.setAttribute('aria-pressed', String(fullscreenActive));
         scoreFullscreenButton.title = fullscreenLabel;
         scoreFullscreenButton.dataset.tooltip = fullscreenLabel;
+    }
+    if (layoutChanged) {
+        positionScoresPanel();
+        positionLedCalibrationPanel();
+        if (fullscreenActive && AppState.isPlaying) scrollNotationToCursor(undefined, true);
     }
 }
 
@@ -3425,7 +3447,7 @@ async function startPlaybackFromToolbar() {
 
         doCountInAndStart(() => {
             osmd.cursor.show();
-            handleAutoScroll();
+            handleAutoScroll(false, isFullscreenActive());
             Tone.Transport.bpm.value = AppState.baseBpm * AppState.speedPercent;
             Tone.Transport.start();
             if (AppState.mode === 'wait' && document.getElementById('check-metronome')?.checked) {

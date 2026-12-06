@@ -357,6 +357,14 @@ The same test measures the gap between rendered eighth notes for all three spaci
 
 At 125% zoom, separate Chrome checks opened the bundled Prelude I MXL as a single system and displayed the last bar of a generated 96-measure, 41,725-pixel-wide score. The default-layout engraving diagnostic passed 173 checks. Physical MIDI input and iPad touch scrolling remain untested for these controls.
 
+## Fullscreen practice checks
+
+Run `node tests/fullscreen-practice-browser.cjs` with the local app server, Playwright, and Chrome. The test clips a heading in a three-measure grand-staff score, then uses Play to verify that Auto Scroll reveals it. It also checks that the compact bar and Keys toggle increase the score pane and that the keyboard and windowed layout can be restored.
+
+On December 6, the heading test reproduced the clipping on the previous build and passed with the fix. An isolated self-hosted Chrome run opened *Лирика* at desktop, tablet portrait and landscape, and phone viewport sizes. At 1180 × 820 the bar reclaimed 57 CSS pixels for notation, with 135 more available using Keys. At 390 × 844 the app fullscreen fallback reclaimed 115 CSS pixels. The run covered mode switching, auxiliary menus, loop shading, and manual panning during practice.
+
+Fullscreen View switching passed for notation, PDF, and Side by side. Full Screen on Play also passed. The wider companion PDF suite timed out on the same windowed Notation menu click before and after the change. Physical iPad, MIDIWeb, and MIDI keyboard acceptance remain open.
+
 ## Manual regression checklist
 
 Run checks relevant to the changed area. Timing/input/rendering changes need the corresponding protected-system checks, not just syntax validation. Record score, measure, browser, input device, mode, tempo, expected result, and actual result. Separate passed checks from those awaiting hardware or sample scores. Use backups before tests that intentionally change library/settings; never clear storage as a shortcut.

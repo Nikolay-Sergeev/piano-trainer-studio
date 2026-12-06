@@ -12,7 +12,8 @@
 #piano-status:not(:has(span:not(:empty))) { display: none; }
 #piano-practice { min-height: 44px; z-index: 202; flex-wrap: wrap; }
 #piano-piece { min-width: 6rem; max-width: 33%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.piano-focus #piano-nav { display: none; }
+.piano-focus #piano-nav,
+.app-fullscreen-active :is(#piano-nav, #piano-practice) { display: none; }
 .piano-focus #piano-practice { padding-top: env(safe-area-inset-top); }
 .piano-dashboard :is(#static-menu, #score-stage, #trainer-bottom-stack) { display: none; }
 .piano-library-filters { display: flex; gap: .5rem; flex-wrap: wrap; padding: 0 .4rem .4rem; }
