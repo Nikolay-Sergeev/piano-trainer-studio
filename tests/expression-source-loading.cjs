@@ -59,7 +59,7 @@ function fixture(options = {}) {
         initSongUI() { events.push('init-ui'); }, handleAutoScroll() {},
         updatePracticeSummary() { events.push('practice-summary'); }
     });
-    vm.runInContext(section('function getScoreFileTypeFromName(', 'function readScoreFile(')
+    vm.runInContext(section('function getScoreFileTypeFromName(', 'async function readScoreFile(')
         + section('function cloneScoreRawData(', 'function readUint16LE(')
         + section('function getOsmdLoadPayload(', 'async function loadScoreIntoApp(')
         + section('async function loadScoreIntoApp(', 'async function handleDirectScoreFileSelection('), context);

@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-06 — Opening grand-staff clefs
+
+The `1.61-lan.3` build correctly displays both opening clefs when a plain MusicXML score declares them in separate consecutive attribute blocks. Existing library scores such as «Лирика» use the fix when reopened. [Score loading](SCORES_AND_STORAGE.md)
+
 ## 2026-12-03 — Self-hosted upstream sync
 
 The LAN build incorporates the notation scrolling fixes from upstream `a440ad7`. Its asset version is `1.61-lan.2` so returning browsers download the updated code when the build is deployed.
