@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-07 — Remember each score's loop
+
+The `1.61-lan.9` build saves the Loop switch and both measure bounds when edited. Turning Loop off keeps the selected measures. Reopening a score with Loop enabled positions the cursor at its saved beginning measure. [Score loop storage](SCORES_AND_STORAGE.md#saved-score-loops)
+
 ## 2026-12-07 — MIDIWeb fullscreen toolbar
 
 The `1.61-lan.8` build recognizes MIDIWeb's native bridge and uses the in-app practice view even when the browser reports a desktop profile. The toolbar sits below the upper touch zone in MIDIWeb. Other touch browsers also use the in-app view. [Fullscreen browser checks](DEVELOPMENT.md#fullscreen-practice-checks)

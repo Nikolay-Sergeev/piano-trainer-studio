@@ -16,7 +16,7 @@ Accepted extension does not guarantee conversion compatibility. Converted MIDI d
 
 For GP6 `.gpx` files, `js/gpx-pickup.js` reads the opening anacrusis flag and measures the longest written voice across parts before webmscore takes ownership of the file buffer. The importer trims converter padding to that length and numbers the implicit opening measure 0. If the source rhythm cannot be established, or trimming would remove a sounding note, the importer uses the ordinary conversion. A library entry stores the resulting MusicXML. Correcting an older conversion requires the original GPX.
 
-`loadScoreIntoApp()` stops old playback, resets speed to 100% unless preserving transpose state, clones original/render sources, obtains canonical and current expression XML, loads OSMD, binds expression metadata, renders, initializes score UI and assignments, resets the cursor, invalidates preview, and updates current-score metadata. Loop bounds are reset to the loaded score's range. A library open also updates its recent-open timestamp.
+`loadScoreIntoApp()` stops old playback, resets speed to 100% unless preserving transpose state, clones original/render sources, obtains canonical and current expression XML, loads OSMD, binds expression metadata, renders, initializes score UI and assignments, restores the loop, invalidates preview, and updates current-score metadata. A library open also updates its recent-open timestamp.
 
 Canonical MXL XML preparation for assignment/transpose reads ZIP entries and container metadata, supports stored/deflated entries through `DecompressionStream`, and falls back to converter export if needed. This fallback supports assignment/transposition only; ordinary OSMD rendering still uses original MXL. If canonical XML cannot be obtained, ordinary rendering may work while voice metadata/transpose are limited. See the review for empty-source assignment identity risk.
 
@@ -59,7 +59,7 @@ Song menus download saved MusicXML or MXL. Folder exports include the selected f
 | Backup | Format | Restore behavior |
 | --- | --- | --- |
 | Score library | Version 1 for score-only exports. Version 2 adds per-score PDF descriptors and a `pdfs` array with one base64 payload per referenced hash. | Both versions use the identity-aware merge preview. Matched scores receive missing PDFs and preserve existing attachments. |
-| Settings | `{version: 1, exportedAt, appVersion, settings}`; supported localStorage values plus fingerprinted hand assignments | Snapshots affected keys, writes supported entries and removes omitted resettable preferences, sets the first-run marker, and reloads only on success. Attempts rollback on failure; Web Storage cannot guarantee atomicity if access is revoked during rollback. Existing unrelated/assignment entries not explicitly cleared can remain. |
+| Settings | `{version: 1, exportedAt, appVersion, settings}` with global preferences, fingerprinted hand assignments and score loops | Snapshots affected keys, writes supported entries and removes omitted resettable preferences, sets the first-run marker, and reloads only on success. Attempts rollback on failure. Web Storage cannot guarantee atomicity if access is revoked during rollback. |
 | LED calibration | Dedicated calibration JSON export/import in `led.js` | Applies calibration separately from songs; inspect calibration validation when changing its format. |
 
 Both a library backup and settings backup are needed for a fuller move to a new browser/origin. Neither is a backup of source code, releases, or external analytics. Library backups validate version, unique IDs, folder references, metadata and text/binary payload structure before any write. Unsupported versions or malformed records reject the entire import. Settings backup validation follows the separate rules below.
@@ -70,7 +70,7 @@ Both a library backup and settings backup are needed for a fuller move to a new 
 
 Global values are checked against the supported enums, integer control ranges and boolean/text types. Older string values and numeric/boolean primitives are accepted for their appropriate settings; they normalize to storage strings. Legacy null entries count as absent. Unknown/obsolete keys are ignored and never written. LED calibration must be JSON object text mapping MIDI notes 0–127 to integer offsets -40–40. Fingerprinted hand assignments must be JSON object text with supported staff/voice modes, roles, positive staff IDs, paired part/voice identities and a boolean accompaniment flag when present. Optional assignment fields remain supported for older data. Invalid known content is not silently clamped or partially imported.
 
-Successful import retains the established replacement policy: resettable global preferences missing from the backup are removed, while unrelated keys, starter markers and hand assignments absent from the backup remain. Scores/folders are never accessed by settings import. Validation errors cause zero writes; storage failures during commit use the existing snapshot/rollback path, with an explicit warning if rollback itself fails. File read/parse failures do not import or reload. Export keeps version 1 and preserves stored values; it is not a repair operation for malformed saved preferences. See [isolated validation checks](DEVELOPMENT.md#settings-backup-validation-checks).
+Score loops store a boolean enabled flag and two ordered, positive integer measure numbers. Settings imports replace loop entries included in the backup and retain omitted loops, hand assignments and unrelated keys. They remove omitted resettable global preferences. Scores and folders are untouched. Validation errors cause zero writes. Storage failures during commit use the existing snapshot/rollback path with an explicit warning if rollback itself fails. File read or parse failures stop the import before reload. Export keeps version 1 and preserves stored values. See [isolated validation checks](DEVELOPMENT.md#settings-backup-validation-checks).
 
 ### Library merge identity and preview
 
@@ -97,6 +97,12 @@ Use disposable data and backups for restore/deletion tests. Never clear the user
 - IndexedDB remains a persistent-only library: failures never become an empty replacement database or a fake successful save. The drawer offers Retry library and bundled demos; direct Open File remains available. Saved status is unknown while reads fail, and a failed recent-open timestamp does not prevent score rendering.
 
 There is no cross-origin/browser/device cloud sync. Hostname, scheme, and port define storage identity. A different Live Server port can appear to lose songs while leaving them in the previous origin.
+
+## Saved score loops
+
+Each score remembers whether Loop is enabled and its beginning and ending measures, even when Loop is off. Reopening an enabled loop positions the cursor at the beginning measure. A score without saved settings opens with Loop off and the full score selected.
+
+Loop settings use the [original-score fingerprint](#handvoice-roles), so matching source copies share a loop and transposing a score in place keeps its loop. Static hosting saves loops in the browser. The self-hosted app saves them in the signed-in account. Settings backups include loops.
 
 ## Hand/voice roles
 

@@ -65,8 +65,7 @@
         const hands = left && right ? 'both' : left ? 'left' : right ? 'right' : 'none';
         return {
             scoreId, mode: window.PianoStudio?.listening ? 'listen' : AppState.mode, hands,
-            measureFrom: AppState.looper.enabled ? AppState.looper.min : 1,
-            measureTo: AppState.looper.enabled ? AppState.looper.max : Math.max(1, osmd.Sheet.SourceMeasures.length),
+            measureFrom: AppState.looper.min, measureTo: AppState.looper.max,
             loop: Boolean(AppState.looper.enabled), metronome: document.querySelector('#check-metronome').checked,
             percent: Math.round(AppState.speedPercent * 100), zoom: Math.round(AppState.zoom * 100)
         };
@@ -126,9 +125,10 @@
         const config = settings();
         if (config) {
             remember();
-            const measureFrom = AppState.looper.enabled ? config.measureFrom : Math.max(1, (osmd.cursor.Iterator.CurrentMeasureIndex ?? 0) + 1);
+            const measureFrom = config.loop ? config.measureFrom : Math.max(1, (osmd.cursor.Iterator.CurrentMeasureIndex ?? 0) + 1);
+            const measureTo = config.loop ? config.measureTo : osmd.Sheet.SourceMeasures.length;
             attempt = { ...config, id: crypto.randomUUID(), startedAt: Date.now(), durationMs: 0, activeSince: null,
-                measureFrom, measureTo: Math.max(measureFrom, config.measureTo), startBpm: bpm(), startPercent: config.percent,
+                measureFrom, measureTo: Math.max(measureFrom, measureTo), startBpm: bpm(), startPercent: config.percent,
                 correct: 0, wrong: 0, missed: 0, repetitions: 0 };
         }
         startSegment();

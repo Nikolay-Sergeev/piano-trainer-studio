@@ -18,7 +18,8 @@ const version = require('../version.json').version;
 (async () => {
     const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
     try {
-        const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+        const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true,
+            ignoreHTTPSErrors: new URL(origin).hostname === '127.0.0.1' });
         const page = await context.newPage();
         const errors = [];
         const external = [];
@@ -82,12 +83,40 @@ const version = require('../version.json').version;
         await page.waitForFunction(id => AppState.currentScoreLibraryId === id && AppState.mode === 'wait', entry.id);
         const attempts = await page.evaluate(async () => (await fetch('/api/v1/practice/attempts')).json());
         assert.equal(attempts.filter(attempt => attempt.scoreId === entry.id).length, 1);
+
+        async function openLoopMenu() {
+            if (await page.locator('#btn-looper').isVisible()) await page.locator('#btn-looper').click();
+            else {
+                await page.locator('#btn-more').click();
+                await page.locator('#btn-more-loop').click();
+            }
+        }
+        await openLoopMenu();
+        await page.locator('#check-looper').check();
+        await page.locator('#val-loop-max').fill('2');
+        await page.locator('#val-loop-max').press('Tab');
+        const loopSaved = page.waitForResponse(response => response.url().endsWith('/api/v1/preferences') &&
+            response.request().method() === 'PATCH' && response.ok() && response.request().postDataJSON().continuePractice?.measureFrom === 2);
+        await page.locator('#btn-loop-min-increase').click();
+        await loopSaved;
+        await page.reload();
+        await page.getByRole('heading', { name: 'Continue practicing' }).waitFor();
+        await page.getByRole('button', { name: 'Library', exact: true }).first().click();
+        await page.locator('#scores-panel .scores-folder-list-item').getByText('All Scores', { exact: true }).click();
+        await page.locator('#scores-panel .scores-item-button:visible').filter({ hasText: entry.title }).first().click();
+        await page.waitForFunction(id => AppState.currentScoreLibraryId === id, entry.id);
+        await openLoopMenu();
+        assert.equal(await page.locator('#check-looper').isChecked(), true);
+        assert.equal(await page.locator('#val-loop-min').inputValue(), '2');
+        assert.equal(await page.locator('#val-loop-max').inputValue(), '2');
+        assert.equal(await page.evaluate(() => osmd.cursor.Iterator.CurrentMeasureIndex), 1);
+
         await page.getByRole('button', { name: 'Account', exact: true }).click();
         await page.getByRole('button', { name: 'Sign out', exact: true }).click();
         await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
         assert.equal(await page.evaluate(async id => (await fetch(`/api/v1/scores/${id}/file`)).status, entry.id), 401);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
-        console.log('Chrome passed sign-in, LAN-only requests, score upload and rendering, Wait grading, offline practice retry, progress, portrait resume and post-logout file denial.');
+        console.log('Chrome passed sign-in, LAN-only requests, score upload and rendering, Wait grading, offline practice retry, progress, portrait resume, saved loop restoration and post-logout file denial.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

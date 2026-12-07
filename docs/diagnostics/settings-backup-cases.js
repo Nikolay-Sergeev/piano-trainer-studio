@@ -3,6 +3,8 @@ function runSettingsBackupValidationChecks(api) {
     let count = 0;
     const check = (ok, label) => { if (!ok) throw new Error(label); count++; api.report?.(label); };
     const assignmentKey = 'pt_handAssignment_v1_' + 'a'.repeat(32);
+    const loopKey = 'pt_scoreLoop_v1_' + 'a'.repeat(32);
+    const savedLoop = JSON.stringify({ enabled: false, min: 2, max: 4 });
     const assignment = {mode:'voice',staff:{1:'right',2:'left'},voice:{'["P1","1"]':'accompaniment'},playAccompaniment:false};
     const values = {
         pt_notationLayout: 'single-line', pt_noteSpacing: 'spacious',
@@ -13,7 +15,7 @@ function runSettingsBackupValidationChecks(api) {
         pt_ledCount:100,pt_ledMasterBrightness:25,pt_ledFuture1Pct:0,pt_ledFuture2Pct:100,
         pt_trainerPianoVolume:80,pt_trainerMidiOutVolume:65,pt_metronomeVolume:25,pt_trainerMidiInBoost:100,pt_trainerZoom:105,
         pt_pdfZoom:185,pt_savedMidiInChannel:0,pt_savedMidiOutChannel:1,pt_savedMidiLightsChannel:16,pt_futurePreviewDepth:2,
-        pt_ledCalibration:JSON.stringify({21:-40,108:40}),[assignmentKey]:JSON.stringify(assignment)
+        pt_ledCalibration:JSON.stringify({21:-40,108:40}),[assignmentKey]:JSON.stringify(assignment),[loopKey]:savedLoop
     };
     for (const key of api.keys) if (!(key in values)) values[key] = false;
     const validated = api.validate({version:1,settings:values});
@@ -32,6 +34,7 @@ function runSettingsBackupValidationChecks(api) {
     check(api.get('unknownOldKey')===null && api.get('pt_trainerZoom')===null,'Unknown keys ignored; legacy null/omitted globals keep replace semantics');
     api.import({version:1,settings:values});
     const backup=api.export();api.import(backup);
+    check(backup.settings[loopKey] === savedLoop && api.get(loopKey) === savedLoop, 'Backup round trip retains a disabled loop and its range');
     check(JSON.stringify(api.export().settings)===JSON.stringify(backup.settings),'Export/import round trip preserves supported values');
     const bad = [null,[],4,{}, {version:2,settings:values},{version:'1',settings:values},{version:1,scores:[],folders:[]},
         {settings:null},{settings:[]},{settings:'bad'},{settings:{unknown:'x'}},
@@ -51,6 +54,7 @@ function runSettingsBackupValidationChecks(api) {
         {settings:{[assignmentKey]:JSON.stringify({voice:{bad:'right'}})}},
         {settings:{[assignmentKey]:JSON.stringify({staff:{1:'melody'}})}},
         {settings:{[assignmentKey]:JSON.stringify({playAccompaniment:'false'})}},
+        {settings:{[loopKey]:JSON.stringify({ enabled: true, min: 5, max: 4 })}},
         {version:1,settings:{pt_appearance:'light',pt_trainerZoom:'invalid'}}];
     for(const payload of bad){
         const before=api.snapshot();let error;

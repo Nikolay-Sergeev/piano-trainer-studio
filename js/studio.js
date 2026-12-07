@@ -236,10 +236,6 @@
             toggleCheck('practice-lh', ['left', 'both'].includes(config.hands));
             toggleCheck('practice-rh', ['right', 'both'].includes(config.hands));
         }
-        byId('val-loop-min').value = config.measureFrom;
-        byId('val-loop-max').value = config.measureTo;
-        syncLooper('input', 'val-loop-max');
-        toggleCheck('check-looper', config.loop);
         toggleCheck('check-metronome', config.metronome);
         updateTempo('percent', config.percent);
         applyZoom(config.zoom);
@@ -251,7 +247,8 @@
                 const demo = id.startsWith('demo-') ? (await ScoreLibrary.getDemoScores()).find(score => score.demoId === id) : null;
                 const score = demo || await ScoreLibrary.getScoreById(id);
                 await navigate('practice');
-                await loadScoreIntoApp(score.rawData, { ...score, libraryScoreId: demo ? null : score.id, libraryPdf: score.pdf, originalBytes: score.originalBytes });
+                await loadScoreIntoApp(score.rawData, { ...score, libraryScoreId: demo ? null : score.id,
+                    libraryPdf: score.pdf, originalBytes: score.originalBytes, resumeLoop: config });
                 if (config) restore(config);
             } catch (error) { api.updateStatus(error.message); }
         });
@@ -405,7 +402,7 @@
     };
     document.addEventListener('change', event => {
         if (event.target.name === 'practice-mode') { leaveListen(); updateModeButtons(); }
-        if (event.target.name === 'practice-mode' || /^(practice-(lh|rh)|check-(looper|metronome)|val-(zoom|speed|bpm|loop-(min|max)))$/.test(event.target.id)) PianoPractice.remember();
+        if (event.target.name === 'practice-mode' || /^(practice-(lh|rh)|check-metronome|val-(zoom|speed|bpm))$/.test(event.target.id)) PianoPractice.remember();
     });
     new MutationObserver(updateMidi).observe(byId('midi-in-connection-status'), { attributes: true, childList: true, subtree: true, characterData: true });
     new MutationObserver(updateMidi).observe(byId('midi-permission-help'), { attributes: true, childList: true, subtree: true });

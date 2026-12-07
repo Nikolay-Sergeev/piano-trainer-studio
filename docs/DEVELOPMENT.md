@@ -237,11 +237,13 @@ Run expressive-playback, score-expression and hairpin-expression alongside the t
 
 ## Speed Trainer checks
 
-The browser regression types into each field and operates its arrow buttons by pointer and keyboard. It also checks the phone layout, disabled buttons during training, loop slider positions after reloading a score, and the PDF highlight when a paused loop start moves from measure 2 back to 1.
+The browser regression types into each field and operates its arrow buttons by pointer and keyboard. It also checks the phone layout, disabled buttons during training, and the PDF highlight when a paused loop start moves from measure 2 back to 1.
 
 Run `node tests/speed-trainer-browser.cjs` against the normal local app server with Playwright and Chrome. The test uses the two-hand repeat study with different written tempos at the loop entrance and ending. It records piano output events, Web Audio signal level, click intervals and missed-note processing while the normal transport plays. At Start 60, Target 68, Increase 5 and Every 2, each complete two-measure loop includes the written repeat. Six passes should run at 60, 60, 65, 65, 68 and 68 percent with loop count-in on and off.
 
 The test covers keyboard and pointer disclosure, desktop and phone layout, partial seeks, pause/resume, Reset, range edits, leaving Realtime, manual tempo, score load and the existing notation/PDF shading. Use `PT_TEST_ORIGIN` to select the local server and `PT_TEST_SCREENSHOTS` to save menu screenshots. The isolated Chrome run uses local Web Audio and no device permissions.
+
+The same Chrome test reopens two different score sources after a reload and checks each saved Loop switch, range and enabled loop's cursor and shading. `tests/self-hosted-browser.cjs` uses a disposable account to verify that a loop edited with the step button syncs and restores from a normal Library open after reloading the signed-in app.
 
 ## Companion PDF checks
 
