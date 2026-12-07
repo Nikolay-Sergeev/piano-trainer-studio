@@ -3315,6 +3315,10 @@ function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
 
+function isMidiWebBrowser() {
+    return !!window.midiweb || /MIDIWeb/i.test(navigator.userAgent);
+}
+
 function isFullscreenActive() {
     return !!getFullscreenElement() || !!AppState.pseudoFullscreenActive;
 }
@@ -3325,6 +3329,7 @@ function syncFullscreenUi() {
     const fullscreenLabel = fullscreenActive ? 'Exit full screen' : 'Enter full screen';
     const restoreFocus = document.activeElement === scoreFullscreenButton;
     document.body.classList.toggle('app-fullscreen-active', fullscreenActive);
+    document.body.classList.toggle('app-fullscreen-midiweb', fullscreenActive && isMidiWebBrowser());
     if (scoreFullscreenButton) {
         scoreFullscreenButton.classList.toggle('is-active', fullscreenActive);
         if (layoutChanged) {
@@ -3348,12 +3353,12 @@ function syncFullscreenUi() {
 async function requestAppFullscreen() {
     hideToolbarPanels();
     const target = document.documentElement;
-    // iPadOS desktop-site mode reports a Mac. Use the in-app view to avoid
-    // Apple's native fullscreen overlay, which can intercept toolbar taps.
     const isAppleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    // MIDIWeb has its own fullscreen mode, and HTML fullscreen can intercept touch.
+    const useInAppFullscreen = isMidiWebBrowser() || isAppleMobile || matchMedia('(any-pointer: coarse)').matches;
     try {
-        if (isAppleMobile) {
+        if (useInAppFullscreen) {
             AppState.pseudoFullscreenActive = true;
         } else if (target.requestFullscreen) {
             await target.requestFullscreen();

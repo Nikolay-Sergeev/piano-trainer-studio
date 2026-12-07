@@ -2,7 +2,7 @@
 
 ## Fullscreen practice
 
-Use the expand button in the score to enter fullscreen. On iPad and iPhone, the trainer fills the available page and hides its navigation so the system fullscreen overlay stays out of the way. Browser bars may remain visible. **Full Screen on Play** uses the same view. Select the current mode, such as **Learn**, to open the mode menu. **Reset** is next to Play/Pause and returns to the start of the score or the active loop. At narrow widths, find Tempo and Loop in **More**. **More** also opens Scores, Practice settings, and Settings. The **View** control stays available when a companion PDF is attached.
+Use the expand button in the score to enter fullscreen. In MIDIWeb and touch browsers, the trainer fills the available page and hides its own navigation. MIDIWeb keeps a gap above the practice bar for its fullscreen controls. Browser bars may remain visible. **Full Screen on Play** uses the same view. Select the current mode, such as **Learn**, to open the mode menu. **Reset** is next to Play/Pause and returns to the start of the score or the active loop. At narrow widths, find Tempo and Loop in **More**. **More** also opens Scores, Practice settings, and Settings. The **View** control stays available when a companion PDF is attached.
 
 **Keys** toggles the saved Virtual Keyboard setting from **More → Display**. When Auto Scroll reveals a section in fullscreen, it makes room for text above the notation if the text and both staves fit. Players can still pan within a visible system. Loop boundaries remain marked in blue and the area outside them uses a lighter tint.
 

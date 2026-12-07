@@ -4,8 +4,12 @@ const path = require('node:path');
 const { chromium, webkit } = require('playwright');
 
 const origin = process.env.PT_TEST_ORIGIN || 'http://127.0.0.1:5500';
-const ipad = process.env.PT_TEST_DEVICE === 'ipad';
-const activate = button => ipad ? button.tap() : button.click();
+const device = process.env.PT_TEST_DEVICE;
+const ipad = device === 'ipad';
+const midiweb = device === 'midiweb';
+const touch = ipad || device === 'touch';
+const inApp = touch || midiweb;
+const activate = button => touch ? button.tap() : button.click();
 const title = 'Opening passage';
 const score = fs.readFileSync(path.join(__dirname, 'fixtures/wide-measure.musicxml'), 'utf8')
     .replace('<note>', `<direction placement="above"><direction-type><words>${title}</words></direction-type></direction><note>`)
@@ -16,19 +20,23 @@ async function main() {
         ? await webkit.launch()
         : await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
     try {
-        const page = await browser.newPage({ viewport: { width: 900, height: 560 }, hasTouch: true });
+        const page = await browser.newPage({ viewport: { width: 900, height: 560 }, hasTouch: touch });
         await page.route(/^https?:/, route => new URL(route.request().url()).origin === origin
             ? route.continue() : route.abort());
-        await page.addInitScript(ipad => {
+        await page.addInitScript(({ ipad, midiweb }) => {
             Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined });
             if (ipad) {
                 // iPad Safari in desktop-site mode reports a Mac platform and a touch display.
                 Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
                 Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
             }
+            if (midiweb) {
+                // Identify the browser through its documented bridge with desktop input and UA.
+                window.midiweb = { openBluetoothMIDI: () => false };
+            }
             localStorage.setItem('pt_firstRunIntroSeen', 'true');
             localStorage.setItem('pt_notationLayout', 'score-breaks');
-        }, ipad);
+        }, { ipad, midiweb });
         await page.goto(origin);
         await page.locator('#file-input').setInputFiles({
             name: 'fullscreen-practice.musicxml', mimeType: 'application/xml', buffer: Buffer.from(score)
@@ -43,10 +51,16 @@ async function main() {
         const exit = page.getByRole('button', { name: 'Exit full screen' });
         await exit.waitFor();
         const nativeFullscreen = () => page.evaluate(() => !!(document.fullscreenElement || document.webkitFullscreenElement));
-        assert.equal(await nativeFullscreen(), !ipad, ipad
-            ? 'An iPad with native fullscreen support uses the in-app view'
+        assert.equal(await nativeFullscreen(), !inApp, inApp
+            ? `${device} with native fullscreen support uses the in-app view`
             : 'Desktop uses native fullscreen');
         const toolbar = page.locator('#static-menu');
+        if (midiweb) {
+            const buttons = toolbar.getByRole('button');
+            for (const button of await buttons.all()) {
+                assert((await button.boundingBox()).y >= 60, 'MIDIWeb toolbar buttons clear the upper touch zone');
+            }
+        }
         const reset = toolbar.getByRole('button', { name: /Reset/ });
         assert(await reset.isVisible(), 'Reset is directly available in the fullscreen toolbar');
         const mode = page.getByRole('button', { name: 'Practice mode (Wait for Me)', exact: true });
@@ -90,7 +104,7 @@ async function main() {
         ]), [false, opening, 0], 'Reset stops playback, returns to the score start and clears accuracy');
 
         const fullscreenHeight = (await scorePane.boundingBox()).height;
-        assert(fullscreenHeight > windowedHeight, 'Fullscreen uses a shorter toolbar');
+        if (!midiweb) assert(fullscreenHeight > windowedHeight, 'Fullscreen uses a shorter toolbar');
         const keyboard = page.getByRole('button', { name: 'Virtual keyboard' });
         await activate(keyboard);
         assert((await scorePane.boundingBox()).height > fullscreenHeight, 'Hiding the keyboard frees space for notation');
@@ -99,17 +113,17 @@ async function main() {
         await activate(exit);
         await page.getByRole('button', { name: 'Enter full screen' }).waitFor();
 
-        if (ipad) {
+        if (inApp) {
             await activate(toolbar.getByRole('button', { name: /More/ }));
             await activate(page.locator('#more-popup').getByRole('button', { name: /Display/ }));
             await page.getByRole('checkbox', { name: 'Full Screen on Play' }).check();
             await activate(toolbar.getByRole('button', { name: /Play/ }));
             await exit.waitFor();
-            assert.equal(await nativeFullscreen(), false, 'Full Screen on Play also uses the in-app view on iPad');
+            assert.equal(await nativeFullscreen(), false, 'Full Screen on Play also uses the in-app view');
             await activate(reset);
             await activate(exit);
         }
-        console.log(`${ipad ? 'Simulated iPad in-app fullscreen' : 'Native fullscreen'} passed toolbar inputs, mode selection, playback reset, heading visibility and keyboard space.`);
+        console.log(`${inApp ? device + ' in-app fullscreen profile' : 'Native fullscreen'} passed toolbar inputs, mode selection, playback reset, heading visibility and keyboard space.`);
     } finally {
         await browser.close();
     }

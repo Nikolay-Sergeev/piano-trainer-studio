@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-07 — MIDIWeb fullscreen toolbar
+
+The `1.61-lan.8` build recognizes MIDIWeb's native bridge and uses the in-app practice view even when the browser reports a desktop profile. The toolbar sits below the upper touch zone in MIDIWeb. Other touch browsers also use the in-app view. [Fullscreen browser checks](DEVELOPMENT.md#fullscreen-practice-checks)
+
 ## 2026-12-07 — In-app fullscreen on iPad and iPhone
 
 The `1.61-lan.7` build uses the app's fullscreen practice view on iPad and iPhone to avoid the native overlay that can intercept taps. The score button and **Full Screen on Play** both use this view. Desktop browsers still use native fullscreen when available. [Fullscreen browser checks](DEVELOPMENT.md#fullscreen-practice-checks)

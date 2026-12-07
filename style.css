@@ -5522,9 +5522,19 @@ body.app-fullscreen-active #static-menu {
     flex-wrap: wrap;
     justify-content: center;
     gap: 4px 8px;
-    /* iPad WebKit places its native fullscreen controls over the page. */
-    padding: max(4px, env(safe-area-inset-top, 0px), env(fullscreen-inset-top, 0px))
+    padding: max(var(--fullscreen-toolbar-top, 4px), env(safe-area-inset-top, 0px), env(fullscreen-inset-top, 0px))
         max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
+}
+
+/* Leave room for MIDIWeb's own fullscreen controls above the web view. */
+body.app-fullscreen-midiweb #static-menu {
+    --fullscreen-toolbar-top: 64px;
+}
+
+@media (any-pointer: coarse) {
+    :is(:fullscreen, :-webkit-full-screen) body.app-fullscreen-active #static-menu {
+        --fullscreen-toolbar-top: 64px;
+    }
 }
 
 body.app-fullscreen-active #static-menu :is(.menu-center, .toolbar-popup-launchers) {
