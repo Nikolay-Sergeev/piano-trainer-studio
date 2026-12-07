@@ -4,6 +4,8 @@ const path = require('node:path');
 const { chromium, webkit } = require('playwright');
 
 const origin = process.env.PT_TEST_ORIGIN || 'http://127.0.0.1:5500';
+const ipad = process.env.PT_TEST_DEVICE === 'ipad';
+const activate = button => ipad ? button.tap() : button.click();
 const title = 'Opening passage';
 const score = fs.readFileSync(path.join(__dirname, 'fixtures/wide-measure.musicxml'), 'utf8')
     .replace('<note>', `<direction placement="above"><direction-type><words>${title}</words></direction-type></direction><note>`)
@@ -17,11 +19,16 @@ async function main() {
         const page = await browser.newPage({ viewport: { width: 900, height: 560 }, hasTouch: true });
         await page.route(/^https?:/, route => new URL(route.request().url()).origin === origin
             ? route.continue() : route.abort());
-        await page.addInitScript(() => {
+        await page.addInitScript(ipad => {
             Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined });
+            if (ipad) {
+                // iPad Safari in desktop-site mode reports a Mac platform and a touch display.
+                Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+                Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+            }
             localStorage.setItem('pt_firstRunIntroSeen', 'true');
             localStorage.setItem('pt_notationLayout', 'score-breaks');
-        });
+        }, ipad);
         await page.goto(origin);
         await page.locator('#file-input').setInputFiles({
             name: 'fullscreen-practice.musicxml', mimeType: 'application/xml', buffer: Buffer.from(score)
@@ -32,28 +39,31 @@ async function main() {
         const scorePane = page.getByRole('region', { name: 'Digital notation' });
         const windowedHeight = (await scorePane.boundingBox()).height;
 
-        await page.getByRole('button', { name: 'Enter full screen' }).click();
+        await activate(page.getByRole('button', { name: 'Enter full screen' }));
         const exit = page.getByRole('button', { name: 'Exit full screen' });
         await exit.waitFor();
-        await page.waitForFunction(() => !!(document.fullscreenElement || document.webkitFullscreenElement));
+        const nativeFullscreen = () => page.evaluate(() => !!(document.fullscreenElement || document.webkitFullscreenElement));
+        assert.equal(await nativeFullscreen(), !ipad, ipad
+            ? 'An iPad with native fullscreen support uses the in-app view'
+            : 'Desktop uses native fullscreen');
         const toolbar = page.locator('#static-menu');
         const reset = toolbar.getByRole('button', { name: /Reset/ });
         assert(await reset.isVisible(), 'Reset is directly available in the fullscreen toolbar');
         const mode = page.getByRole('button', { name: 'Practice mode (Wait for Me)', exact: true });
-        await mode.click();
+        await activate(mode);
         const modes = page.getByRole('group', { name: 'Practice mode', exact: true });
-        await modes.getByRole('button', { name: 'Realtime', exact: true }).click();
+        await activate(modes.getByRole('button', { name: 'Realtime', exact: true }));
         assert.equal(await page.evaluate(() => AppState.mode), 'realtime');
         const realtime = page.getByRole('button', { name: 'Practice mode (Realtime)', exact: true });
         assert(await realtime.evaluate(button => button === document.activeElement));
-        await realtime.click();
-        await modes.getByRole('button', { name: 'Wait for Me', exact: true }).click();
+        await activate(realtime);
+        await activate(modes.getByRole('button', { name: 'Wait for Me', exact: true }));
         assert.equal(await page.evaluate(() => AppState.mode), 'wait');
         for (const [button, panel] of [['Tempo', '#tempo-popup'], ['Loop', '#looper-popup'], ['More', '#more-popup']]) {
             const launcher = toolbar.getByRole('button', { name: new RegExp(button) });
-            await launcher.click();
+            await activate(launcher);
             await page.locator(`${panel}.is-open`).waitFor();
-            await launcher.click();
+            await activate(launcher);
             await page.locator(panel).waitFor({ state: 'hidden' });
         }
 
@@ -63,7 +73,7 @@ async function main() {
         });
         assert((await heading.boundingBox()).y < (await scorePane.boundingBox()).y, 'The fixture starts with a clipped heading');
         const opening = await page.evaluate(() => osmd.cursor.Iterator.CurrentEnrolledTimestamp.RealValue);
-        await page.getByRole('button', { name: /Play/ }).click();
+        await activate(page.getByRole('button', { name: /Play/ }));
         await page.waitForFunction(() => AppState.isPlaying && AppState.isAudioBusy && AppState.expectedNotes.length);
         assert((await heading.boundingBox()).y >= (await scorePane.boundingBox()).y, 'Playing reveals the opening heading');
         const start = await page.evaluate(() => {
@@ -74,7 +84,7 @@ async function main() {
             return position;
         });
         await page.waitForFunction(position => osmd.cursor.Iterator.CurrentEnrolledTimestamp.RealValue > position, start);
-        await reset.click();
+        await activate(reset);
         assert.deepEqual(await page.evaluate(() => [
             AppState.isPlaying, osmd.cursor.Iterator.CurrentEnrolledTimestamp.RealValue, AppState.score.correct
         ]), [false, opening, 0], 'Reset stops playback, returns to the score start and clears accuracy');
@@ -82,13 +92,24 @@ async function main() {
         const fullscreenHeight = (await scorePane.boundingBox()).height;
         assert(fullscreenHeight > windowedHeight, 'Fullscreen uses a shorter toolbar');
         const keyboard = page.getByRole('button', { name: 'Virtual keyboard' });
-        await keyboard.click();
+        await activate(keyboard);
         assert((await scorePane.boundingBox()).height > fullscreenHeight, 'Hiding the keyboard frees space for notation');
-        await keyboard.click();
+        await activate(keyboard);
         assert.equal((await scorePane.boundingBox()).height, fullscreenHeight);
-        await exit.click();
+        await activate(exit);
         await page.getByRole('button', { name: 'Enter full screen' }).waitFor();
-        console.log('Native fullscreen passed toolbar clicks, mode selection, playback reset, heading visibility and keyboard space.');
+
+        if (ipad) {
+            await activate(toolbar.getByRole('button', { name: /More/ }));
+            await activate(page.locator('#more-popup').getByRole('button', { name: /Display/ }));
+            await page.getByRole('checkbox', { name: 'Full Screen on Play' }).check();
+            await activate(toolbar.getByRole('button', { name: /Play/ }));
+            await exit.waitFor();
+            assert.equal(await nativeFullscreen(), false, 'Full Screen on Play also uses the in-app view on iPad');
+            await activate(reset);
+            await activate(exit);
+        }
+        console.log(`${ipad ? 'Simulated iPad in-app fullscreen' : 'Native fullscreen'} passed toolbar inputs, mode selection, playback reset, heading visibility and keyboard space.`);
     } finally {
         await browser.close();
     }

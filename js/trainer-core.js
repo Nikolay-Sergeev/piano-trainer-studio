@@ -3315,15 +3315,6 @@ function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
 
-function getFullscreenTargetElement() {
-    return document.documentElement;
-}
-
-function canUseNativeFullscreen() {
-    const target = getFullscreenTargetElement();
-    return !!(target?.requestFullscreen || target?.webkitRequestFullscreen || document.exitFullscreen || document.webkitExitFullscreen);
-}
-
 function isFullscreenActive() {
     return !!getFullscreenElement() || !!AppState.pseudoFullscreenActive;
 }
@@ -3356,12 +3347,18 @@ function syncFullscreenUi() {
 
 async function requestAppFullscreen() {
     hideToolbarPanels();
-    const target = getFullscreenTargetElement();
+    const target = document.documentElement;
+    // iPadOS desktop-site mode reports a Mac. Use the in-app view to avoid
+    // Apple's native fullscreen overlay, which can intercept toolbar taps.
+    const isAppleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     try {
-        if (target?.requestFullscreen) {
+        if (isAppleMobile) {
+            AppState.pseudoFullscreenActive = true;
+        } else if (target.requestFullscreen) {
             await target.requestFullscreen();
             AppState.pseudoFullscreenActive = false;
-        } else if (target?.webkitRequestFullscreen) {
+        } else if (target.webkitRequestFullscreen) {
             target.webkitRequestFullscreen();
             AppState.pseudoFullscreenActive = false;
         } else {

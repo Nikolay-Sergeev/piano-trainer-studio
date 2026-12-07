@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-07 — In-app fullscreen on iPad and iPhone
+
+The `1.61-lan.7` build uses the app's fullscreen practice view on iPad and iPhone to avoid the native overlay that can intercept taps. The score button and **Full Screen on Play** both use this view. Desktop browsers still use native fullscreen when available. [Fullscreen browser checks](DEVELOPMENT.md#fullscreen-practice-checks)
+
 ## 2026-12-07 — Fullscreen practice controls
 
 The `1.61-lan.6` build accounts for the native fullscreen inset on iPad, gives the current mode the same menu treatment as Tempo and Loop, and restores Reset next to Play/Pause. Chrome and desktop WebKit passed the fullscreen toolbar and playback reset checks. [Fullscreen browser checks](DEVELOPMENT.md#fullscreen-practice-checks)
