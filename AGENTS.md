@@ -46,10 +46,11 @@
 - Historical notes in `docs/DEV_NOTES.md` explain past fixes, not current setup or release policy.
 - Do not bump application versions for documentation-only changes. Follow `docs/DEVELOPMENT.md` when a release/version update is requested.
 
-## Git and completion handoff
+## Commit, push, deploy, and completion handoff
 
-- On October 30, 2026, the user authorized committing and pushing this update and future completed updates. After appropriate validation, review the change scope, commit the authorized project changes, and push to the configured GitHub remote. Preserve unrelated user changes and report validation limits and the resulting commit. Tags, merges, and published releases still require an explicit request.
+- For every completed project update, review and validate the changes, commit them, push to the configured GitHub remote, and deploy that exact revision to the local Nikolai Server at `https://piano.nikolai-server.lan/`. The user has authorized this workflow for future updates. Preserve unrelated user changes. Tags, merges, and published releases still require an explicit request.
+- Follow [Self-hosting](docs/SELF_HOSTING.md#production-deployment) for deployment. Use the server's shared Docker lock, verify a backup before updating the live service, and retain the prior image for rollback. Verify the running revision, service readiness, and the affected behavior or assets over LAN HTTPS.
 - After every update that changes project files, summarize the changes, validation results, and remaining risks or manual checks.
-- Use a concise, imperative commit title and a description explaining the final change and actual validation. Label tests that were not run and omit claims about unverified behavior. Report the commit and push result in the final response; provide suggested commit text only when the work remains uncommitted.
+- Use a concise, imperative commit title and a description explaining the final change and actual validation. Label tests that were not run and omit claims about unverified behavior. Report the commit, push, and verified deployment in the final response. If a step is blocked, report its status and the blocker.
 - For a read-only chat with no changes, state that no commit is needed.
 - End with the Git status/change scope so the user can review the work.

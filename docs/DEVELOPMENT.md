@@ -416,7 +416,7 @@ Historical score examples in `DEV_NOTES.md` include Mozart Fantasy in D minor K.
 - For an explicitly requested version/release update, keep `version.json` and `index.html`'s `FALLBACK_ASSET_VERSION` consistent.
 - `trainer-state.js` derives `APP_VERSION` from bootstrap/manifest data; it has no separate hardcoded release number to bump.
 - Asset URLs are cache-busted using the bootstrap manifest version (or fallback). Legacy URL `appv` and stored overrides are ignored and not deleted.
-- GitHub commits, pushes, tags, and releases remain the user's responsibility unless explicitly delegated.
+- Follow the [completion policy](../AGENTS.md#commit-push-deploy-and-completion-handoff) for GitHub and LAN deployment.
 - Historical version instructions in `DEV_NOTES.md` are superseded by this section.
 
 ## Black-key LED color checks
@@ -498,7 +498,7 @@ The relative `version.json` bootstrap supplies the running version and asset cac
 
 ## Completion and suggested commit text
 
-Follow the current commit/push authorization in [AGENTS.md](../AGENTS.md). Use an accurate commit title and description including validation; provide suggested text if work remains uncommitted.
+Follow the [completion policy](../AGENTS.md#commit-push-deploy-and-completion-handoff). Use an accurate commit title and describe the validation that ran.
 
 Example format:
 

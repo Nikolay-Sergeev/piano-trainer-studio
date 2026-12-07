@@ -11,7 +11,7 @@ The [developer index](README.md) links subsystem guides. The [October 20 review]
 - Public site: https://www.pianotrainerstudio.com/
 - GitHub Pages address: https://ztbishop.github.io/piano-trainer-studio/
 - The user develops in VS Code and uses Live Server for browser/WebMIDI testing.
-- The user authorized the assistant to commit and push completed updates on October 30, 2026. Review scope and validation first, report the resulting commit/push and outstanding checks, and follow the canonical policy in `../AGENTS.md`. Tags, merges and releases still need explicit authorization.
+- Follow the [commit, push, and LAN deployment policy](../AGENTS.md#commit-push-deploy-and-completion-handoff) for completed updates.
 - Earlier ChatGPT project history was titled **Piano Trainer**. Relevant decisions should be recorded here or in the appropriate current document so new chats do not depend on recovering that history.
 
 ## Implemented capabilities
@@ -63,7 +63,7 @@ Scales, triads, arpeggios, and chord-progression practice tools have been discus
 
 Open the current project checkout in Codex and use:
 
-> Read AGENTS.md and the relevant project documentation, check Git status, and help implement: [describe changes]. Preserve existing behavior except for the changes requested. Follow AGENTS.md for commit/push authorization and report validation and outstanding checks.
+> Read AGENTS.md and the relevant project documentation, check Git status, and help implement: [describe changes]. Preserve existing behavior except for the changes requested. Follow the completion policy in AGENTS.md and report validation and outstanding checks.
 
 Repository guidance must be accessible to the new chat. A separate ChatGPT chat needs repository access or the relevant files supplied to it. Documentation is maintained with changes; it does not automatically synchronize separate chats, checkouts, or GitHub.
 
