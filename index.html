@@ -20,7 +20,7 @@
 
     <script>
         (function () {
-            const FALLBACK_ASSET_VERSION = '1.61-lan.5';
+            const FALLBACK_ASSET_VERSION = '1.61-lan.6';
             const VERSION_JSON_PATH = 'version.json';
             let assetVersion = FALLBACK_ASSET_VERSION;
             let versionManifest = null;
@@ -103,11 +103,9 @@
             <div class="menu-group transport-group">
                 <button id="btn-play">▶ Play</button>
                 <button id="btn-reset">⏮ Reset</button>
-                <select id="fullscreen-mode" class="fullscreen-only" aria-label="Practice mode">
-                    <option value="wait">Wait for Me</option>
-                    <option value="realtime">Realtime</option>
-                    <option value="follow">Follow Me</option>
-                </select>
+                <button type="button" id="btn-fullscreen-mode" class="fullscreen-only" aria-controls="fullscreen-mode-popup" aria-expanded="false">
+                    <span id="fullscreen-mode-label">Wait for Me</span> <span aria-hidden="true">▾</span>
+                </button>
             </div>
 
             <div class="menu-separator" aria-hidden="true"></div>
@@ -133,6 +131,17 @@
         </div>
     </nav>
 
+    <div id="fullscreen-mode-popup" class="toolbar-popup popup-surface hidden">
+        <fieldset>
+            <legend>Practice mode</legend>
+            <div class="more-popup-grid">
+                <button type="button" data-fullscreen-mode="wait" aria-pressed="false">Wait for Me</button>
+                <button type="button" data-fullscreen-mode="realtime" aria-pressed="false">Realtime</button>
+                <button type="button" data-fullscreen-mode="follow" aria-pressed="false">Follow Me</button>
+                <button type="button" data-fullscreen-mode="listen" aria-pressed="false" hidden>Listen</button>
+            </div>
+        </fieldset>
+    </div>
 
 
     <div id="scores-panel" class="scores-drawer popup-surface hidden">
@@ -470,7 +479,6 @@
             <legend>⋯ More</legend>
             <div class="more-popup-grid">
                 <button type="button" class="fullscreen-only" data-more-control="btn-scores">Scores</button>
-                <button type="button" class="fullscreen-only" data-more-control="btn-reset">Reset</button>
                 <button type="button" class="fullscreen-only" data-more-control="btn-practice">Practice settings</button>
                 <button type="button" class="fullscreen-only" data-more-control="btn-options">Settings</button>
                 <button type="button" id="btn-more-tempo">♪ Tempo</button>

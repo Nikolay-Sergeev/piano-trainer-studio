@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-07 — Fullscreen practice controls
+
+The `1.61-lan.6` build accounts for the native fullscreen inset on iPad, gives the current mode the same menu treatment as Tempo and Loop, and restores Reset next to Play/Pause. Chrome and desktop WebKit passed the fullscreen toolbar and playback reset checks. [Fullscreen browser checks](DEVELOPMENT.md#fullscreen-practice-checks)
+
 ## 2026-12-06 — Fullscreen practice layout
 
 The `1.61-lan.5` build gives the score more room with a compact practice bar, an exit button above the sheet, and a Keys toggle. Auto Scroll leaves room for section headings during practice when the whole row fits. The area outside a loop uses a lighter tint in fullscreen.

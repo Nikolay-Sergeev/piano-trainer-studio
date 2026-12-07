@@ -3284,17 +3284,32 @@ document.getElementById('canvas-wrapper').addEventListener('click', (e) => {
 const playPauseButton = document.getElementById('btn-play');
 const scoreFullscreenButton = document.getElementById('btn-score-fullscreen');
 const scoreFullscreenOverlay = scoreFullscreenButton?.parentElement;
-const fullscreenModeSelect = document.getElementById('fullscreen-mode');
+const fullscreenModeLabel = document.getElementById('fullscreen-mode-label');
+const fullscreenModeOptions = fullscreenModePopup.querySelectorAll('[data-fullscreen-mode]');
 
 function syncFullscreenMode() {
-    if (fullscreenModeSelect) fullscreenModeSelect.value = window.PianoStudio?.listening ? 'listen' : AppState.mode;
+    const mode = window.PianoStudio?.listening ? 'listen' : AppState.mode;
+    for (const option of fullscreenModeOptions) {
+        const selected = option.dataset.fullscreenMode === mode;
+        option.setAttribute('aria-pressed', String(selected));
+        if (selected) {
+            fullscreenModeLabel.textContent = option.textContent;
+            btnFullscreenMode.setAttribute('aria-label', `Practice mode (${option.textContent})`);
+        }
+    }
 }
 
-fullscreenModeSelect?.addEventListener('change', () => {
-    const mode = fullscreenModeSelect.value;
-    if (window.PianoStudio) window.PianoStudio.switchMode(mode);
-    else document.getElementById(`mode-${mode}`)?.click();
-});
+for (const option of fullscreenModeOptions) {
+    option.addEventListener('click', () => {
+        const mode = option.dataset.fullscreenMode;
+        if (option.getAttribute('aria-pressed') !== 'true') {
+            if (window.PianoStudio) window.PianoStudio.switchMode(mode);
+            else document.getElementById(`mode-${mode}`).click();
+        }
+        closeToolbarPanel(fullscreenModePopup);
+        btnFullscreenMode.focus({ preventScroll: true });
+    });
+}
 
 function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -3332,6 +3347,7 @@ function syncFullscreenUi() {
         scoreFullscreenButton.dataset.tooltip = fullscreenLabel;
     }
     if (layoutChanged) {
+        if (!fullscreenActive) closeToolbarPanel(fullscreenModePopup, true);
         positionScoresPanel();
         positionLedCalibrationPanel();
         if (fullscreenActive && AppState.isPlaying) scrollNotationToCursor(undefined, true);

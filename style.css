@@ -5511,7 +5511,7 @@ body > .toolbar-popup, #practice-popup, #options-overlay {
 /* Fullscreen practice */
 body:not(.app-fullscreen-active) :is(#static-menu, #more-popup) .fullscreen-only,
 body.app-fullscreen-active :is(.score-overlay-controls, .windowed-score-label),
-body.app-fullscreen-active #static-menu :is(#btn-scores, #btn-reset, #btn-practice, #btn-options, .menu-separator),
+body.app-fullscreen-active #static-menu :is(#btn-scores, #btn-practice, #btn-options, .menu-separator),
 body.app-fullscreen-active #static-menu .menu-left:not(:has(#pdf-toggle:not([hidden]))) {
     display: none;
 }
@@ -5522,7 +5522,9 @@ body.app-fullscreen-active #static-menu {
     flex-wrap: wrap;
     justify-content: center;
     gap: 4px 8px;
-    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
+    /* iPad WebKit places its native fullscreen controls over the page. */
+    padding: max(4px, env(safe-area-inset-top, 0px), env(fullscreen-inset-top, 0px))
+        max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
 }
 
 body.app-fullscreen-active #static-menu :is(.menu-center, .toolbar-popup-launchers) {
@@ -5536,7 +5538,7 @@ body.app-fullscreen-active #static-menu .score-display {
     font-variant-numeric: tabular-nums;
 }
 
-body.app-fullscreen-active #static-menu :is(button, select) {
+body.app-fullscreen-active #static-menu button {
     box-sizing: border-box;
     min-height: 36px;
     padding: 4px 8px;
@@ -5550,9 +5552,15 @@ body.app-fullscreen-active #static-menu .score-fullscreen-toggle {
     border-radius: 8px;
 }
 
-body.app-fullscreen-active #static-menu :is(button, select):focus-visible {
+body.app-fullscreen-active #static-menu button:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 1px;
+}
+
+#fullscreen-mode-popup button[aria-pressed='true'] {
+    background: #d6e8f9;
+    color: #173a55;
+    border-color: #83b1d8;
 }
 
 body.app-fullscreen-active #btn-fullscreen-keyboard[aria-pressed='true'] {
@@ -5574,6 +5582,6 @@ body.app-fullscreen-active #pdf-pages .pdf-boxes button.outside-loop {
 }
 
 @media (pointer: coarse) {
-    body.app-fullscreen-active #static-menu :is(button, select) { min-height: 44px; }
+    body.app-fullscreen-active #static-menu button { min-height: 44px; }
     body.app-fullscreen-active #static-menu .score-fullscreen-toggle { min-width: 44px; }
 }

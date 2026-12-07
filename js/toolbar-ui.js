@@ -10,6 +10,8 @@
 
 const scoresPanel = document.getElementById('scores-panel');
 const optionsOverlay = document.getElementById('options-overlay');
+const fullscreenModePopup = document.getElementById('fullscreen-mode-popup');
+const btnFullscreenMode = document.getElementById('btn-fullscreen-mode');
 const tempoPopup = document.getElementById('tempo-popup');
 const practicePopup = document.getElementById('practice-popup');
 const looperPopup = document.getElementById('looper-popup');
@@ -18,11 +20,12 @@ const audioPopup = document.getElementById('audio-popup');
 const displayPopup = document.getElementById('display-popup');
 const transposePopup = document.getElementById('transpose-popup');
 const helpOverlay = document.getElementById('help-overlay');
-const popupPanels = [scoresPanel, optionsOverlay, tempoPopup, practicePopup, looperPopup, morePopup, audioPopup, displayPopup, transposePopup, helpOverlay].filter(Boolean);
+const popupPanels = [scoresPanel, optionsOverlay, fullscreenModePopup, tempoPopup, practicePopup, looperPopup, morePopup, audioPopup, displayPopup, transposePopup, helpOverlay].filter(Boolean);
 const POPUP_ANIMATION_MS = 180;
 const panelButtonMap = new Map([
     [scoresPanel, document.getElementById('btn-scores')],
     [optionsOverlay, document.getElementById('btn-options')],
+    [fullscreenModePopup, btnFullscreenMode],
     [tempoPopup, document.getElementById('btn-tempo')],
     [practicePopup, document.getElementById('btn-practice')],
     [looperPopup, document.getElementById('btn-looper')],
@@ -47,6 +50,7 @@ function showToolbarPanel(panel) {
 
     panel.classList.remove('hidden', 'is-closing');
     requestAnimationFrame(() => {
+        if (panel.classList.contains('hidden') || panel.classList.contains('is-closing')) return;
         panel.classList.add('is-open');
         syncToolbarButtonStates();
     });
@@ -74,18 +78,15 @@ function closeToolbarPanel(panel, immediate = false) {
 
     const finalizeClose = (event) => {
         if (event && event.target !== panel) return;
+        panel.removeEventListener('transitionend', finalizeClose);
+        if (!panel.classList.contains('is-closing')) return;
         panel.classList.remove('is-closing');
         panel.classList.add('hidden');
-        panel.removeEventListener('transitionend', finalizeClose);
         syncToolbarButtonStates();
     };
 
     panel.addEventListener('transitionend', finalizeClose);
-    window.setTimeout(() => {
-        if (panel.classList.contains('is-closing')) {
-            finalizeClose();
-        }
-    }, POPUP_ANIMATION_MS + 40);
+    window.setTimeout(finalizeClose, POPUP_ANIMATION_MS + 40);
 }
 
 function hideToolbarPanels(immediate = false) {
@@ -154,6 +155,19 @@ if (btnHelpGotIt && helpOverlay) {
     btnHelpGotIt.addEventListener('click', () => closeToolbarPanel(helpOverlay));
 }
 
+
+btnFullscreenMode.addEventListener('click', event => {
+    event.stopPropagation();
+    const opening = !fullscreenModePopup.classList.contains('is-open');
+    toggleToolbarPanel(fullscreenModePopup);
+    if (opening) fullscreenModePopup.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+});
+fullscreenModePopup.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    closeToolbarPanel(fullscreenModePopup);
+    btnFullscreenMode.focus({ preventScroll: true });
+});
 
 const btnTempo = document.getElementById('btn-tempo');
 if (btnTempo && tempoPopup) {
@@ -260,6 +274,7 @@ document.addEventListener('click', (e) => {
     if (
         e.target.closest('#scores-panel') ||
         e.target.closest('#options-overlay') ||
+        fullscreenModePopup.contains(e.target) ||
         e.target.closest('#tempo-popup') ||
         e.target.closest('#transpose-popup') ||
         e.target.closest('#practice-popup') ||
