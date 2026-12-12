@@ -1,0 +1,214 @@
+const endpoint = '/desktop/audiveris';
+const headers = {'X-Piano-Trainer':'audiveris'};
+
+// PDF dimensions are in points. Only override Audiveris's usual 300 DPI
+// when a page would exceed its default 20-million-pixel load limit.
+async function oversizedPageDpi(file, pdfDocument, signal) {
+  const defaultDpi = 300;
+  let task;
+  try {
+    if (!pdfDocument) {
+      const lib = await import('../assets/vendor/pdfjs/build/pdf.min.mjs');
+      lib.GlobalWorkerOptions.workerSrc = new URL('../assets/vendor/pdfjs/build/pdf.worker.min.mjs',import.meta.url).href;
+      task = lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false});
+      pdfDocument = await task.promise;
+    }
+    let dpi = defaultDpi;
+    for (let n=1;n<=pdfDocument.numPages;n++) {
+      signal.throwIfAborted();
+      const page = await pdfDocument.getPage(n);
+      const {width,height} = page.getViewport({scale:defaultDpi/72});
+      const pixels = Math.ceil(width)*Math.ceil(height);
+      if (pixels>20_000_000) dpi=Math.min(dpi,Math.floor(defaultDpi*Math.sqrt(16_000_000/pixels)));
+    }
+    return dpi<defaultDpi ? Math.max(1,dpi) : null;
+  } catch {
+    signal.throwIfAborted();
+    return null; // Let the installed converter try PDFs the browser cannot inspect.
+  } finally { await task?.destroy(); }
+}
+
+async function desktopSetup(signal) {
+  if (!['127.0.0.1','localhost'].includes(location.hostname)) return null;
+  try {
+    const response = await fetch(endpoint, {headers,signal});
+    if (!response.ok) return null;
+    const setup = await response.json();
+    return setup.desktop === true ? setup : null;
+  } catch { return null; }
+}
+
+export async function hasDesktopAnalysis() { return !!await desktopSetup(); }
+
+const stages = {
+  LOAD:'Loading the page', BINARY:'Cleaning the image', SCALE:'Measuring staff size', GRID:'Finding staves',
+  HEADERS:'Reading clefs and keys', STEM_SEEDS:'Finding stems', BEAMS:'Reading beams', LEDGERS:'Reading ledger lines',
+  HEADS:'Finding noteheads', STEMS:'Reading stems', REDUCTION:'Checking symbols', CUE_BEAMS:'Reading cue notes',
+  TEXTS:'Reading text', MEASURES:'Finding measures', CHORDS:'Reading chords', CURVES:'Reading ties and slurs',
+  SYMBOLS:'Reading symbols', LINKS:'Linking symbols', RHYTHMS:'Checking rhythms', PAGE:'Finishing the page'
+};
+
+function monitorConversion(field, job, live) {
+  const progress=field('progress'), elapsed=field('elapsed'), meter=field('pages');
+  const polling = new AbortController(), started = Date.now();
+  let timer;
+  elapsed.hidden = meter.hidden = false;
+  meter.removeAttribute('value');
+  async function tick() {
+    const seconds = Math.floor((Date.now()-started)/1000);
+    elapsed.textContent = 'Elapsed '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    if (live) {
+      try {
+        const response = await fetch(endpoint,{headers:{...headers,'X-Piano-Trainer-Job':job},signal:polling.signal});
+        const state = response.ok && (await response.json()).progress;
+        if (state && !polling.signal.aborted && state.page) {
+          let label = 'Page '+state.page+(state.total?' of '+state.total:'')+' · '+(stages[state.step] || 'Reading music');
+          if (state.total) {
+            meter.max = state.total;
+            meter.value = Math.min(state.finished,state.total);
+            label += ' · '+Math.floor(100*meter.value/meter.max)+'% of pages processed';
+            if (meter.value===meter.max) label = 'All pages processed. Preparing the export…';
+          }
+          if (progress.textContent!==label) progress.textContent=label;
+        }
+      } catch { /* Recognition can finish even if a status request fails. */ }
+    }
+    if (!polling.signal.aborted) timer = setTimeout(tick,1500);
+  }
+  tick();
+  return () => {
+    polling.abort(); clearTimeout(timer);
+    meter.hidden = elapsed.hidden = true;
+  };
+}
+
+export function desktopAnalysis(dialog) {
+  const field = name => dialog.querySelector('[data-field="'+name+'"]');
+  const progress = field('progress'), select = field('movements'), use = field('use');
+  const help = field('setup'), download = field('download'), dismiss = field('cancel');
+  const alternateButton = field('alternate');
+  let controller, exportUrl, stopMonitoring;
+  function clearDownload() {
+    if (exportUrl) URL.revokeObjectURL(exportUrl);
+    exportUrl = null;
+    download.removeAttribute('href');
+    download.hidden = true;
+  }
+  function cancel() {
+    controller?.abort();
+    controller = null;
+    stopMonitoring?.();
+    stopMonitoring = null;
+    use.onclick = null;
+    alternateButton.onclick = null;
+    alternateButton.hidden = true;
+    clearDownload();
+    if (dialog.open) dialog.close();
+  }
+  field('cancel').onclick = cancel;
+  dialog.oncancel = cancel;
+  async function offerScore(pdf, create, {canAttach, replacingPdf, alternate}) {
+    cancel();
+    const request = new AbortController();
+    controller = request;
+    dialog.querySelector('h2').textContent = 'Open PDF';
+    select.parentElement.hidden = use.hidden = help.hidden = true;
+    dismiss.textContent = 'Cancel';
+    progress.textContent = 'Checking whether Audiveris is available…';
+    dialog.showModal();
+    const setup = await desktopSetup(request.signal);
+    if (request.signal.aborted) return;
+    const available = setup?.installed === true;
+    let instructions = 'PDF conversion requires Piano Trainer – Desktop with Audiveris installed on this computer.';
+    if (available) {
+      instructions = 'Audiveris can try to turn “'+pdf.name+'” into a playable score. Recognition can miss notes or misread rhythms and repeats. Check the result before graded practice.';
+      if (canAttach) instructions += ' Creating a score will replace the open score.';
+    } else if (setup) instructions = 'Install Audiveris to create a practice score from this PDF.';
+    const attachHint = canAttach
+      ? (replacingPdf ? 'You can also replace the PDF attached to your current score.' : 'You can also attach this PDF to your current score.')
+      : 'To use a matching score, open a MusicXML, MXL, MIDI or Guitar Pro file first, then choose Scores → PDF → Attach PDF.';
+    progress.textContent = instructions+'\n\n'+attachHint;
+    help.hidden = available;
+    use.textContent = 'Create practice score';
+    use.disabled = false;
+    use.hidden = !available;
+    use.onclick = create;
+    alternateButton.hidden = false;
+    alternateButton.textContent = canAttach ? 'Attach to current score' : 'Open digital score…';
+    alternateButton.onclick = () => { cancel(); alternate(); };
+  }
+  async function start(pdf, open, {createScore = false, pdfDocument} = {}) {
+    cancel();
+    const request = new AbortController();
+    controller = request;
+    use.hidden = select.parentElement.hidden = help.hidden = true;
+    use.disabled = select.disabled = false;
+    dismiss.textContent = 'Cancel';
+    dialog.querySelector('h2').textContent = createScore ? 'Create practice score from PDF' : 'Analyze this PDF with Audiveris';
+    use.textContent = createScore ? 'Open movement as score' : 'Review movement';
+    progress.textContent = 'Checking the desktop launcher…';
+    dialog.showModal();
+    try {
+      const setup = pdf && await desktopSetup(request.signal);
+      if (request.signal.aborted) return;
+      if (!setup) {
+        const manual = createScore ? 'Scores → Open File' : 'Import Audiveris highlights…';
+        throw Error('Open Piano Trainer with the Desktop launcher on your computer. If it is already running, close and restart the launcher, then refresh this tab. To use a separate Audiveris MXL, choose '+manual+'.');
+      }
+      if (!setup.installed) throw Error(setup.error || 'Install the Audiveris desktop app on this computer, then try again.');
+      if (pdf.size>100*1024*1024) throw Error('Choose a PDF up to 100 MB, or import an MXL exported in Audiveris.');
+      progress.textContent = 'Checking the printed page size…';
+      const dpi = await oversizedPageDpi(pdf,pdfDocument,request.signal);
+      if (request.signal.aborted) return;
+      if (dpi && !setup.pageResolution) throw Error('These oversized pages need the updated desktop launcher. Close and restart Piano Trainer – Desktop, then refresh this tab and try again.');
+      const scanHeaders = dpi ? {'X-Piano-Trainer-PDF-DPI':String(dpi)} : {};
+      progress.textContent = 'Audiveris is reading '+pdf.name+' on this computer.'+
+        (dpi ? ' Using '+dpi+' DPI for the large printed pages.' : ' This can take several minutes.');
+      const job = crypto.randomUUID();
+      stopMonitoring = monitorConversion(field,job,setup.liveProgress);
+      let result;
+      try {
+        const response = await fetch(endpoint, {method:'POST', headers:{...headers,...scanHeaders,'Content-Type':'application/pdf',
+          'X-Piano-Trainer-Job':job}, body:pdf, signal:request.signal});
+        result = await response.json();
+        if (!response.ok || !result.movements?.length) throw Error(result.error || 'The desktop launcher returned no movement.');
+      } finally {
+        if (controller===request) { stopMonitoring?.(); stopMonitoring=null; }
+      }
+      if (request.signal.aborted) return;
+      async function openMovement(index) {
+        clearDownload();
+        use.disabled = select.disabled = true;
+        try {
+          const bytes = Uint8Array.from(atob(result.movements[index].data), c => c.charCodeAt(0));
+          const suffix = result.movements.length > 1 ? ' - Movement '+(index+1) : '';
+          const name = pdf.name.replace(/\.pdf$/i,'')+suffix+'.mxl';
+          const file = new File([bytes],name,{type:'application/vnd.recordare.musicxml'});
+          if (createScore) { cancel(); return open(file); }
+          progress.textContent = 'Audiveris finished. Matching the printed notes to your open score…';
+          exportUrl = URL.createObjectURL(file);
+          download.href = exportUrl;
+          download.download = name;
+          await open(file, request.signal);
+          if (!request.signal.aborted) cancel();
+        } catch (error) {
+          if (request.signal.aborted) return;
+          progress.textContent = 'Audiveris finished, but Piano Trainer could not open the highlight review. '+error.message;
+          download.hidden = !exportUrl;
+          dismiss.textContent = 'Close';
+        } finally { if (controller===request) use.disabled = select.disabled = false; }
+      }
+      if (result.movements.length === 1) return openMovement(0);
+      select.replaceChildren(...result.movements.map((m,i) => new Option((i+1)+' · '+m.name,i)));
+      progress.textContent = createScore ? 'Choose the movement you want to practice.' :
+        'Audiveris found several movements. Choose the one that matches your open score.';
+      use.hidden = select.parentElement.hidden = false;
+      use.onclick = () => openMovement(select.selectedIndex);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      progress.textContent = error.message || 'Could not contact the desktop launcher.';
+      help.hidden = false;
+    }
+  }
+  return {start, cancel, offerScore};
+}

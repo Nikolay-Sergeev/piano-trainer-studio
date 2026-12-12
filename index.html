@@ -20,7 +20,7 @@
 
     <script>
         (function () {
-            const FALLBACK_ASSET_VERSION = '1.61-lan.9';
+            const FALLBACK_ASSET_VERSION = '1.61-lan.10';
             const VERSION_JSON_PATH = 'version.json';
             let assetVersion = FALLBACK_ASSET_VERSION;
             let versionManifest = null;
@@ -96,7 +96,7 @@
             </div>
             <input type="file" id="score-import-input" accept=".musicxml,.xml,.mxl,.mid,.midi,.mscz,.mscx,.gp,.gp3,.gp4,.gp5,.gpx,.gtp,.ptb" multiple style="display:none;">
             <input type="file" id="library-backup-input" accept=".json,application/json" style="display:none;">
-            <input type="file" id="file-input" accept=".musicxml,.xml,.mxl,.mid,.midi,.mscz,.mscx,.gp,.gp3,.gp4,.gp5,.gpx,.gtp,.ptb" style="display:none;">
+            <input type="file" id="file-input" accept=".musicxml,.xml,.mxl,.mid,.midi,.mscz,.mscx,.gp,.gp3,.gp4,.gp5,.gpx,.gtp,.ptb,.pdf" style="display:none;">
         </div>
 
         <div class="menu-center">
@@ -175,7 +175,17 @@
                                     <button type="button" id="pdf-start-marking">Mark measures</button>
                                     <button type="button" id="pdf-start-order">Map repeats and endings</button>
                                 </div>
+                                <button type="button" id="pdf-resume-positions" hidden>Edit saved note positions…</button>
                                 <button type="button" id="pdf-attach" disabled>Attach PDF</button>
+                                <button type="button" id="pdf-create-score" hidden>Create practice score from PDF…</button>
+                                <input type="file" id="pdf-score-file" accept=".pdf,application/pdf" hidden>
+                                <fieldset id="pdf-marker-controls" hidden>
+                                    <legend>Practice markers</legend>
+                                    <label><input id="pdf-show-boxes" type="checkbox"> Measure box and beat line</label>
+                                    <button id="pdf-clear-boxes" type="button">Clear boxes…</button>
+                                    <label><input id="pdf-show-notes" type="checkbox"> Audiveris note positions</label>
+                                    <button id="pdf-clear-notes" type="button">Clear positions…</button>
+                                </fieldset>
                                 <button type="button" id="pdf-forget" hidden>Forget markings…</button>
                             </div>
                         </details>
@@ -854,7 +864,7 @@
               <p class="score-empty-lead">Drop a score here, or choose a file or demo from <strong>Scores</strong>.</p>
               <div class="score-empty-details">
                 <p>MusicXML / MXL recommended. MIDI also supported.</p>
-                <p>Attach a matching PDF to read on its own or beside the score.</p>
+                <p>Open a PDF to see practice score and attachment options.</p>
               </div>
               <p class="score-empty-related">
                 For fretted instruments, try <a href="https://ztbishop.github.io/guitar-trainer-studio/" target="_blank" rel="noopener noreferrer">Guitar Trainer Studio</a>.<br>

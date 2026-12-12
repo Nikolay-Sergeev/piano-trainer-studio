@@ -23,6 +23,7 @@ The frontend is static HTML/CSS/JavaScript with ordered classic scripts and shar
 ## Current modules
 
 - `js/pdf-companion.js` owns PDF attachment, editing and box highlights. `js/pdf-view-layout.js` controls the two viewports and commits divider changes on release. `js/pdf-reading-pages.js` follows mapped measures and oversized beats using the rendered PDF geometry. `js/pdf-visits.js` walks a separate OSMD iterator to index visits. Deliberate seeks step the live cursor through the trainer core. PDF.js loads on attachment. [Reader, mapping and upstream sources](COMPANION_PDF.md)
+- `js/pdf-highlight-review.js` edits a draft of the printed positions. Its grand staff in `js/pdf-reference-staff.js` draws the selected digital pitches from the loaded score. The review derives these pitches again when reopened.
 
 - `js/storage.js` = guarded preference/session storage, session fallback and settings batch rollback; loads before state. IndexedDB scores never fall back to memory.
 - `js/trainer-state.js` = shared state and persisted preference helpers
@@ -46,6 +47,7 @@ The frontend is static HTML/CSS/JavaScript with ordered classic scripts and shar
 - `quick-start.html` and `js/quick-start-content.js` = supplementary help content; neither is referenced by the current index script chain. Current in-app help markup is in `index.html`.
 - `local-web-server.js` = optional Node static server and LAN connection-info page
 - `helper/server.js` = optional transport-only localhost WLED HTTP/DDP bridge
+- `desktop-audiveris.js` runs a separately installed Audiveris for the loopback app server. Each conversion uses a temporary directory. **Create practice score from PDF** opens the chosen MXL, attaches the source PDF and offers highlight review using its existing XML. The PDF attachment records a score fingerprint so the same scan can be reused after library reopen. **Analyze this PDF with Audiveris** supplies positions for a separately opened score.
 - `debug-overlay.js` = supplementary root diagnostic file; not loaded by the current app index. Do not assume it owns the production feedback debug layer.
 - `style.css` and `index.html` = actual interface/layout/controls and static welcome content; toolbar code owns panel state rather than the entire markup
 
@@ -91,7 +93,7 @@ Display staff and clef remain owned by OSMD. `HandAssignment` resolves left/righ
 
 ## Persistence and external services
 
-- IndexedDB `pianoTrainerLibrary` stores scores, folders and shared PDF bytes. Each score owns its attachment name, boxes and visit mapping. [Storage and backup formats](SCORES_AND_STORAGE.md)
+- IndexedDB `pianoTrainerLibrary` stores scores, folders and shared PDF bytes. Each score owns its attachment name, boxes, note positions, marker visibility and visit mapping. When a measure box is removed, retained note positions carry their original PDF coordinates in `noteAnchors`. Older entries keep their positions inside the measure boxes. [Storage and backup formats](SCORES_AND_STORAGE.md)
 - localStorage stores preferences, calibration, and content-fingerprinted hand assignments (legacy updater/starter keys remain unused). Settings backups include assignment entries.
 - Storage is browser-origin-specific; changing hostname/port or browser creates a separate library/settings context. There is no automatic cloud sync.
 - `led.js` sends HTTP JSON to WLED directly or uses the localhost helper for DDP. The helper owns transport, not practice decisions. LAN app hosting does not expose the helper.

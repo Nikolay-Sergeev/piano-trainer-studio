@@ -1,5 +1,79 @@
 # Change history and future update records
 
+## 2026-12-12 — PDF practice on the LAN
+
+The `1.61-lan.10` build merges upstream through `79aad91`. The [signed-in library](SERVER_STORAGE.md) keeps reviewed note positions and suggestions when you clear measure boxes. The View menu stays still at the edge of a touch target. PDF conversion requires the desktop launcher and Audiveris.
+
+## December 12, 2026 — Preview suggested PDF positions automatically
+
+Enable **Show suggestions automatically** to see the first candidate at each missing position. The dashed line stays a preview until you place a mark or choose **Use suggestion**. [PDF review](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 12, 2026 — Compare pitches while placing PDF highlights
+
+The highlight editor shows the selected digital note or chord on a grand staff. Turn on **Auto-advance on click** to move directly to the next gap when you click a missing position in the PDF. [PDF review](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 12, 2026 — Step through the PDF highlight review
+
+Previous and Next move one measure at a time. The review shows how many printed positions are missing in the selected measure and across the review, and explains which practice guide appears at a gap. [Review controls](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 12, 2026 — Edit accepted PDF note positions from Scores
+
+Open **Scores → PDF → Edit saved note positions…** to revisit gaps or move an inaccurate position. The resting PDF note cursor uses the notation cursor’s light blue, 40% opacity and soft edges. [PDF highlights](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 11, 2026 — Show the PDF beat line and feedback with measure boxes
+
+**Measure box and beat line** controls the horizontal beat guide and feedback strips during playback and mistake review. Choosing **Audiveris note positions** alone shows just the vertical cursor. [Practice markers](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 11, 2026 — Open a PDF from the score picker
+
+Open File and empty-pane drops accept PDFs. The prompt offers local Audiveris conversion when available, explains recognition errors and lets you attach the PDF to an open score. [PDF workflow](../README.md#if-you-only-have-a-piano-pdf)
+
+## December 11, 2026 — Independent PDF practice markers
+
+Show, hide or clear measure boxes and Audiveris note positions separately. Library saves and backups keep both sets and their visibility. [PDF guide](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 11, 2026 — Reuse the PDF scan for practice highlights
+
+Creating a practice score from a PDF now offers its measure boxes and note positions from the same scan. Highlight review flags written measures skipped by the digital score’s repeat order and lets you save their positions. [PDF guide](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 11, 2026 — Follow reviewed Audiveris positions on the printed staff
+
+During practice a translucent cursor crosses the printed staff at the current saved note or chord position. Single-staff Audiveris exports can also propose measure boxes for the six-page Arirang PDF. [PDF highlights](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 10, 2026 — Open oversized printed pages with Audiveris
+
+Desktop PDF conversion checks the printed dimensions before scanning. Oversized pages use a lower resolution so Audiveris can read them within its image-size limit. The reader uses the original PDF. [PDF-only workflow](../README.md#if-you-only-have-a-piano-pdf)
+
+## December 10, 2026 — Show Audiveris progress and follow notation above TAB
+
+Desktop analysis shows elapsed time, page and recognition step. If a highlight import fails, the player can read the reason and keep the MXL. The highlight editor can use the upper notation on supported notation-plus-TAB pages. [Setup and limitations](../README.md#optional-desktop-pdf-analysis) · [Arirang check](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+
+## December 9, 2026 — Create a practice score directly from a PDF
+
+The desktop launcher can recognize a PDF, open the selected movement as a digital score and attach the original page. The marker shows the Audiveris analysis action even when the launcher needs setup or a restart. [PDF-first walkthrough](../README.md#if-you-only-have-a-piano-pdf)
+
+## December 9, 2026 — Suggest missing highlight positions and analyze PDFs on desktop
+
+The PDF editor can preview a candidate on the printed note before the player accepts it. The desktop launcher can pass an attached PDF to a locally installed Audiveris and open the chosen movement in the same editor. [Desktop setup](../README.md#optional-desktop-pdf-analysis) · [Träumerei results](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+
+## December 9, 2026 — Import optional Audiveris positions for PDF highlights
+
+Mark measures can read a separate Audiveris piano MXL, preview the spots on the attached PDF and save corrections for future visits. The original score supplies playback and grading. Chrome verified all 215 sounding visits in the photographed Träumerei after library reopen. [Practice guide](COMPANION_PDF.md#optional-audiveris-highlights) · [Acceptance check](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+
+## December 9, 2026 — Measure Audiveris review effort on a second piano photograph
+
+On Schumann's *Träumerei*, the experimental preview matched 151 of 162 sounding positions automatically. Nine selections and two placements filled the gaps in five bars. Realtime playback followed all 215 visits after review. [Photograph, method and results](diagnostics/TRAUMEREI_PHOTO_STUDY.md)
+
+## December 9, 2026 — Follow the first sounding piano note on a scanned PDF
+
+The PDF guide can follow a bass-first entrance and leave a leading rest clear on both repeat visits. Four image-only system openings passed in Chrome. A separate standalone Audiveris trial compared all 269 note columns on a photographed Bach page using the trainer's MIDI timing. [Results, review effort and limits](diagnostics/PDF_BEAT_POSITION_STUDY.md)
+
+## December 9, 2026 - Open the LED guide from the README
+
+GitHub follows the Markdown link to [the LED setup guide](LED-Setup.md). The website README viewer switches that link to the HTML viewer, which renders the same Markdown file.
+
+Validation: checked inline JavaScript syntax and ran the viewer scripts in Node with Marked and a simulated DOM. The link resolved from the site root and a project subpath. Local browser verification was blocked by the execution environment.
+
 ## 2026-12-07 — Remember each score's loop
 
 The `1.61-lan.9` build saves the Loop switch and both measure bounds when edited. Turning Loop off keeps the selected measures. Reopening a score with Loop enabled positions the cursor at its saved beginning measure. [Score loop storage](SCORES_AND_STORAGE.md#saved-score-loops)

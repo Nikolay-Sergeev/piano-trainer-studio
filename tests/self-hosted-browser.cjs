@@ -99,12 +99,29 @@ const version = require('../version.json').version;
             response.request().method() === 'PATCH' && response.ok() && response.request().postDataJSON().continuePractice?.measureFrom === 2);
         await page.locator('#btn-loop-min-increase').click();
         await loopSaved;
+
+        const pdfData = readFileSync(path.join(__dirname, 'fixtures', 'wide-measure.pdf')).toString('base64');
+        const marker = { page: 1, x: .1, y: .2, w: .6, h: .1,
+            highlights: { source: 1, enabled: true, points: [{ t: 0, x: null, candidates: [.3] }] } };
+        await page.evaluate(async ({ id, data, marker }) => {
+            const hash = LibraryPDF.hash(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
+            const pdf = { hash, fileName: 'Study.pdf', pageCount: 2, boxes: { 1: marker }, mapping: [1, 2, 3] };
+            await PianoAPI.request(`scores/${id}/pdf`, { method: 'POST', data: { pdf, data } });
+            // Clearing the boxes must leave the independent note positions on the server.
+            await ScoreLibrary.updatePdfMapping(id, hash, {}, pdf.mapping, { noteAnchors: pdf.boxes, showMeasureBoxes: false });
+        }, { id: entry.id, data: pdfData, marker });
         await page.reload();
         await page.getByRole('heading', { name: 'Continue practicing' }).waitFor();
         await page.getByRole('button', { name: 'Library', exact: true }).first().click();
         await page.locator('#scores-panel .scores-folder-list-item').getByText('All Scores', { exact: true }).click();
         await page.locator('#scores-panel .scores-item-button:visible').filter({ hasText: entry.title }).first().click();
         await page.waitForFunction(id => AppState.currentScoreLibraryId === id, entry.id);
+        await page.waitForFunction(() => !!window.CompanionPDF?.attachment());
+        const reopened = await page.evaluate(() => CompanionPDF.attachment().pdf);
+        assert.deepEqual(reopened.boxes, {});
+        assert.deepEqual(reopened.mapping, [1, 2, 3]);
+        assert.deepEqual(reopened.noteAnchors, { 1: marker });
+        assert.equal(reopened.showMeasureBoxes, false);
         await openLoopMenu();
         assert.equal(await page.locator('#check-looper').isChecked(), true);
         assert.equal(await page.locator('#val-loop-min').inputValue(), '2');
@@ -117,6 +134,6 @@ const version = require('../version.json').version;
         assert.equal(await page.evaluate(async id => (await fetch(`/api/v1/scores/${id}/file`)).status, entry.id), 401);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
-        console.log('Chrome passed sign-in, LAN-only requests, score upload and rendering, Wait grading, offline practice retry, progress, portrait resume, saved loop restoration and post-logout file denial.');
+        console.log('Chrome passed sign-in, LAN-only requests, score upload and rendering, Wait grading, offline practice retry, progress, portrait resume, PDF markers, saved loop restoration and post-logout file denial.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -51,7 +51,7 @@ async function main() {
         await page.goto(origin);
         const native = ['.musicxml', '.xml', '.mxl'];
         const converted = ['.mid', '.midi', '.mscz', '.mscx', '.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.gtp', '.ptb'];
-        assert.deepEqual((await el('file-input').getAttribute('accept')).split(','), [...native, ...converted]);
+        assert.deepEqual((await el('file-input').getAttribute('accept')).split(','), [...native, ...converted, '.pdf']);
         assert(await page.evaluate(extensions => extensions.every(ext => {
             const file = new File([], 'study' + ext.toUpperCase());
             return !scoreFileTypeWarning(file) && MidiImport.isConverterImportFileName(file.name);
@@ -73,7 +73,8 @@ async function main() {
         const touchPicker = page.waitForEvent('filechooser');
         await el('btn-scores-open-file').tap();
         await (await touchPicker).setFiles([]);
-        await el('btn-scores').tap();
+        // Opening the file input can already have dismissed the drawer.
+        if (await el('scores-panel').evaluate(panel => panel.classList.contains('is-open'))) await el('btn-scores').tap();
         await el('scores-panel').waitFor({ state: 'hidden' });
         await page.setViewportSize({ width: 1280, height: 820 });
         assert(await page.evaluate(() => {
@@ -84,13 +85,43 @@ async function main() {
         }));
         await drop([study('musicxml')], 'btn-scores');
         await hint(/empty notation pane/);
-        await drop([study('pdf')], 'music-area', true);
-        await hint(/Open the digital score first.*Attach PDF/);
+        const pdfDialog = el('pdf-analysis');
+        let setup = null, conversions = 0;
+        await page.route('**/desktop/audiveris',route=>{
+            if (route.request().method()==='POST') conversions++;
+            return setup ? route.fulfill({json:setup}) : route.fulfill({status:404,body:'Not found'});
+        });
+        for (const installed of [null,false,true]) {
+            setup = installed===null ? null : {desktop:true,installed};
+            await drop([study('pdf')], 'music-area', true);
+            await pdfDialog.getByRole('button',{name:'Open digital score…'}).waitFor();
+            assert.match(await pdfDialog.getByRole('status').textContent(),/Scores → PDF → Attach PDF/);
+            assert.equal(await pdfDialog.getByRole('button',{name:'Create practice score',exact:true}).isVisible(),installed===true);
+            if (installed===true) assert.match(await pdfDialog.getByRole('status').textContent(),/before graded practice/);
+            if (installed===false) {
+                const nextFile = page.waitForEvent('filechooser');
+                await pdfDialog.getByRole('button',{name:'Open digital score…'}).click();
+                await (await nextFile).setFiles([]);
+            } else await pdfDialog.getByRole('button',{name:'Cancel'}).click();
+            assert.equal(conversions,0);
+            assert(await el('score-empty-state').isVisible());
+        }
         await drop([broken], 'music-area', true);
         await page.waitForFunction(() => document.querySelector('#score-file-hint').textContent.includes('Could not open broken'));
         assert(await el('score-empty-state').isVisible());
         await drop([xml], 'music-area', true);
         await loaded('study.XML');
+        await el('file-input').setInputFiles(study('pdf'));
+        await pdfDialog.getByRole('button',{name:'Attach to current score'}).waitFor();
+        assert.match(await pdfDialog.getByRole('status').textContent(),/replace the open score/);
+        await pdfDialog.getByRole('button',{name:'Cancel'}).click();
+        assert.equal(await page.evaluate(()=>CompanionPDF.attachment()),null);
+        await el('file-input').setInputFiles(study('pdf'));
+        await pdfDialog.getByRole('button',{name:'Attach to current score'}).click();
+        await page.waitForFunction(()=>!!CompanionPDF.attachment());
+        assert.equal(await page.evaluate(()=>AppState.currentScoreFileName),'study.XML');
+        assert.equal(conversions,0);
+        await page.unroute('**/desktop/audiveris');
 
         await page.reload();
         const mxl = path.join(fixtures, 'pickup-labels.mxl');

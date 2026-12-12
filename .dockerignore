@@ -13,6 +13,7 @@
 !quick-start.html
 !LICENSE
 !local-web-server.js
+!desktop-audiveris.js
 !server
 !server/**
 !package.json

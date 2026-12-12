@@ -108,12 +108,46 @@ Open:
 - Best: **MusicXML / MXL**
 - Also supported: MIDI, MuseScore 3, Guitar Pro 5
 
+#### If you only have a piano PDF
+
+With Audiveris installed, **Piano Trainer - Desktop** can turn a printed PDF into a playable score on your computer. [Desktop setup](#optional-desktop-pdf-analysis)
+
+The launcher adjusts the scan resolution for unusually large printed pages and attaches the original PDF. If the trainer asks for an updated launcher, close the running **Piano Trainer - Desktop**, start it again from the updated project, and refresh the browser tab.
+
+1. Start the desktop launcher. Choose **Scores → Open File** and pick your PDF, or drop it into the empty notation pane. Choose **Create practice score** to let Audiveris attempt recognition. **Scores → PDF → Create practice score from PDF…** also starts a scan. If you already have a matching digital score open, **Attach to current score** uses the PDF as your printed page.
+2. Select a movement if prompted. Piano Trainer attaches the original PDF and uses the same scan to propose measure boxes and positions for its moving note guide. Choose **Save highlights** to use them or **Cancel** to practice without them. To return to the review, choose **Scores → PDF → Mark measures → Use existing Audiveris scan**.
+3. Play slowly and compare the recognized score with the print using **View → Side by side**. Check both hands, rhythms, ties and repeat endings. A warning that playback skips measures means those bars have no visit in the digital score. Correct its repeats or open a trusted score for grading. Choose **Scores → Save to Library** to keep the score, PDF and saved highlights together. [Companion PDF guide](docs/COMPANION_PDF.md)
+
+Recognition mistakes matter because the generated score supplies the expected notes and timing. A missed note can change what the trainer asks you to play. A misread ending can skip printed bars. Correcting a PDF highlight only moves the visual guide. If you have a matching digital score you trust, open that score first and attach the PDF through **Scores → PDF → Attach PDF**.
+
+On the public website or with Live Server, open the PDF in standalone Audiveris, choose **Book → Transcribe book**, then **Book → Export book**. Open the resulting MXL through **Scores → Open File** and attach the original through **Scores → PDF → Attach PDF**. Use this route as well if you want to correct recognition errors in Audiveris before exporting. If you already have a trusted matching MusicXML or MXL, open it directly. [Audiveris transcription](https://audiveris.github.io/audiveris/_pages/tutorials/quick/transcribe/) · [Export guide](https://audiveris.github.io/audiveris/_pages/tutorials/quick/export/)
+
 ### 5. Start practicing
 - Press **Play** or open **Practice**
 - Before pressing play, you can click any measure in the song to start playback there
 
+<a id="optional-desktop-pdf-analysis"></a>
+
+### Optional desktop PDF analysis
+
+Use this if you practice from a printed PDF and want the moving strip to land on its notes. Piano Trainer can ask Audiveris to read the PDF on your computer. Your open digital score supplies the timing, expected notes and grading.
+
+1. Install Node.js as described above so you can run Piano Trainer’s desktop launcher.
+2. Install the **Audiveris desktop app**. On Windows, run the official Windows installer and keep its default location. On Mac, choose the disk image for Apple silicon or Intel, drag Audiveris to **Applications**, and open it once to complete first-run setup. The desktop package includes the batch command and Java runtime. [Official installers](https://github.com/Audiveris/audiveris/releases) · [Audiveris installation guide](https://audiveris.github.io/audiveris/_pages/tutorials/install/binaries/)
+3. Start **Piano Trainer - Desktop** from the Windows or Mac Launchers folder. Use the local address it opens on that computer. If Live Server already occupies that port, stop Live Server before starting the desktop launcher.
+4. Open your digital score, attach the matching PDF, then choose **Scores → PDF → Mark measures → Analyze this PDF with Audiveris**. For a shorter excerpt, select its starting printed measure and page first. Keep the launcher open during analysis. If Audiveris finds multiple movements, choose the one matching your score.
+5. Choose **Next missing** to jump to a gap. Compare the note or chord on the **Digital score** grand staff with the PDF, then click its printed position. Check **Auto-advance on click** to continue straight to the next gap. **Show suggestions automatically** previews a dashed line wherever a candidate is available. Click the PDF to place your own mark or choose **Use suggestion**. After **Save highlights**, return through **Scores → PDF → Edit saved note positions…** to correct a spot without scanning again. Under **Scores → PDF → Practice markers**, you can show, hide or clear each marker set. **Save to Library** keeps both sets and your display choices.
+
+For a custom installation, set the environment variable `PIANO_TRAINER_AUDIVERIS` to the full path of the Audiveris executable, then restart the launcher. The usual Windows path is `C:\Program Files\Audiveris\Audiveris.exe`. The website, Live Server and Wi-Fi launcher support **Import Audiveris highlights…** with an MXL you export separately. [Companion PDF guide](docs/COMPANION_PDF.md)
+
+**If you see only “Import Audiveris highlights…” in Mark measures**, save your work, close the running launcher, start **Piano Trainer - Desktop** again from the updated project, and refresh the trainer tab. Older running servers need a restart to pick up the conversion command. **Forget markings** clears your saved boxes and repeat mappings. You can run analysis with your existing markings in place.
+
+**While Audiveris runs**, the desktop dialog shows elapsed time. As the converter reports progress, it adds the current page, the recognition step and the percentage of pages finished. A long page can stay at the same percentage while the step changes. If the export cannot be matched to your score, the dialog explains why. **Save Audiveris MXL** keeps the export so you can retry after adjusting your markings.
+
+**Notation with guitar TAB underneath:** For PDF highlights, Piano Trainer can follow the upper notation and ignore the lower six-line TAB when the two can be identified. This worked on the eight-page *Arirang Fantasy* PDF. Review the proposed boxes and note positions before saving. For TAB alone or an export with competing parts, use a matching digital score and **Find boxes**, or choose a standard-notation edition. If the PDF is your only source for a playable score, prefer a notation edition and check Audiveris’s transcription before practicing.
+
 ### ℹ️ Notes
-- No additional libraries need to be installed — all dependencies (including Tone.js) are already included
+- The standard practice features include their browser dependencies, including Tone.js.
 - If nothing opens, check the terminal/command window for errors
 - On Mac, you may need to allow the `.command` file in System Settings → Security
 
@@ -213,7 +247,7 @@ LEDs are optional but provide powerful real-time visual guidance while practicin
 ---
 
 👉 **Full LED Lights setup guide:**  
-[Open LED Setup Guide](docs/LED-Setup.html)
+[Open LED Setup Guide](docs/LED-Setup.md)
 
 ---
 
@@ -265,7 +299,7 @@ If browser storage is unavailable, the app warns you and keeps preference change
 - On desktop, drop one digital score from File Explorer or Finder into the empty notation pane. It opens ready to play. Choose **Save to Library** to keep it. **Scores → Open File** also works with a keyboard or touch and lets you replace an open score.
 - **Current score** identifies the loaded song and whether it is saved, a demo, or temporary.
 - With a companion PDF attached, choose **View → Notation**, **PDF**, or **Side by side** beside **Scores**. Both panes follow the same practice session. Adjust notation zoom in **Display** and PDF zoom below the printed page. [Companion PDF guide](docs/COMPANION_PDF.md)
-- PDF feedback strips show clean and missed beats above the current and previous measure. Pause or finish to see only the beats where you played a wrong note or missed one.
+- **Scores → PDF → Practice markers → Measure box and beat line** controls the measure highlight, the horizontal beat line and the feedback strips above played beats. Pause or finish to review mistakes. Enable **Audiveris note positions** alone to see just the vertical note cursor.
 - The browser remembers measure markings even for files opened directly from disk. **Scores → PDF → Forget markings…** clears the boxes and custom repeat assignments for the open pair so you can draw or scan them again.
 - To **add or replace a PDF**, open the saved score from your library, choose **Scores → PDF → Attach PDF**, then reopen **Scores** and click **Save to Library**. This updates the existing entry. For a new score, the same save stores the score and PDF together. **Save a copy** creates a separate entry.
 - **Measure alignment edits save automatically** once the PDF is saved with the library score. You can draw or remove a box, move a barline, or change a repeat assignment and return to practice. **Find boxes in score** previews numbered boxes on every page. Scroll through the PDF, optionally choose **Correct this page**, then save the entire scan with **Use score boxes**.

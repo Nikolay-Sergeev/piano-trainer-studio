@@ -60,23 +60,62 @@ function scoreMetadata(changes, previous = {}) {
     return { ...previous, ...record, ...dates(changes, previous) };
 }
 
-function attachment(value) {
-    const entry = object(value);
-    const hash = string(entry.hash, 128, 'PDF identifier');
-    ensure(/^[a-zA-Z0-9:_-]+$/.test(hash), 'Invalid PDF identifier.');
-    const pageCount = integer(entry.pageCount, 1, 2000, 'page count');
-    object(entry.boxes);
-    const boxes = Object.fromEntries(Object.entries(entry.boxes).map(([number, box]) => {
+function optionalFlag(record, key) {
+    if (!own(record, key)) return {};
+    ensure(typeof record[key] === 'boolean', `Invalid PDF ${key}.`);
+    return { [key]: record[key] };
+}
+
+function pdfHighlights(value) {
+    const guide = object(value);
+    const source = integer(guide.source, 1, Number.MAX_SAFE_INTEGER, 'PDF source measure');
+    ensure(Array.isArray(guide.points) && guide.points.length, 'Invalid PDF highlights.');
+    const position = x => Number.isFinite(x) && x >= 0 && x <= 1;
+    let lastTime = -1, lastX = -1;
+    const points = guide.points.map(point => {
+        const { t, x, candidates } = object(point);
+        lastTime = integer(t, lastTime + 1, 99999999, 'PDF note time');
+        if (x !== null) {
+            ensure(position(x) && x > lastX, 'Invalid PDF note position.');
+            lastX = x;
+        }
+        if (candidates === undefined) return { t, x };
+        ensure(Array.isArray(candidates) && candidates.every(position), 'Invalid PDF suggestions.');
+        return { t, x, candidates };
+    });
+    return { source, points, ...optionalFlag(guide, 'enabled'), ...optionalFlag(guide, 'needsReview') };
+}
+
+function pdfBoxes(value, pageCount, requireHighlights = false) {
+    const entries = Object.entries(object(value));
+    ensure(entries.length <= 10000, 'Too many PDF boxes.');
+    return Object.fromEntries(entries.map(([number, box]) => {
         ensure(/^[1-9][0-9]{0,4}$/.test(number), 'Invalid measure number.');
         object(box);
         const { page, x, y, w, h } = box;
         integer(page, 1, pageCount, 'PDF page');
         ensure([x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1.000001 && y + h <= 1.000001, 'Invalid PDF measure box.');
-        return [number, { page, x, y, w, h }];
+        const frame = { page, x, y, w, h, ...optionalFlag(box, 'automatic') };
+        if (requireHighlights || own(box, 'highlights')) frame.highlights = pdfHighlights(box.highlights);
+        return [number, frame];
     }));
-    ensure(Object.keys(boxes).length <= 10000 && Array.isArray(entry.mapping) && entry.mapping.length <= 20000, 'Invalid PDF mapping.');
+}
+
+function attachment(value) {
+    const entry = object(value);
+    const hash = string(entry.hash, 128, 'PDF identifier');
+    ensure(/^[a-zA-Z0-9:_-]+$/.test(hash), 'Invalid PDF identifier.');
+    const pageCount = integer(entry.pageCount, 1, 2000, 'page count');
+    const boxes = pdfBoxes(entry.boxes, pageCount);
+    ensure(Array.isArray(entry.mapping) && entry.mapping.length <= 20000, 'Invalid PDF mapping.');
     const mapping = entry.mapping.map(number => number === null ? null : integer(number, 1, 99999, 'PDF measure mapping'));
-    return { hash, fileName: fileName(entry.fileName), pageCount, boxes, mapping };
+    const pdf = { hash, fileName: fileName(entry.fileName), pageCount, boxes, mapping, ...optionalFlag(entry, 'showMeasureBoxes') };
+    if (own(entry, 'noteAnchors')) pdf.noteAnchors = pdfBoxes(entry.noteAnchors, pageCount, true);
+    if (own(entry, 'scanSource')) {
+        ensure(typeof entry.scanSource === 'string' && /^[a-f0-9]{32}$/.test(entry.scanSource), 'Invalid Audiveris source.');
+        pdf.scanSource = entry.scanSource;
+    }
+    return pdf;
 }
 
 export class Store {
@@ -226,7 +265,12 @@ export class Store {
         }
         if (record.pdfMapping) {
             ensure(metadata.pdf && metadata.pdf.hash === record.pdfMapping.hash, 'The attached PDF changed.', 409);
-            metadata.pdf = attachment({ ...metadata.pdf, boxes: record.pdfMapping.boxes, mapping: record.pdfMapping.mapping });
+            const { boxes, mapping } = record.pdfMapping;
+            const updated = { ...metadata.pdf, boxes, mapping };
+            for (const key of ['noteAnchors', 'showMeasureBoxes']) {
+                if (own(record.pdfMapping, key)) updated[key] = record.pdfMapping[key];
+            }
+            metadata.pdf = attachment(updated);
         }
         ensure(metadata.folderId === null || this.db.prepare('SELECT 1 FROM folders WHERE user_id=? AND id=?').get(user, metadata.folderId), 'Folder not found.', 404);
         this.db.prepare(`INSERT INTO scores(user_id,id,folder_id,score_hash,pdf_hash,pdf_alias,metadata) VALUES(?,?,?,?,?,?,?)

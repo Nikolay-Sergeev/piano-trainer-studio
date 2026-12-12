@@ -1,8 +1,10 @@
 # Practice with a companion PDF
 
+If the PDF is your only copy, choose **Scores → Open File** or drop it into the empty notation pane. With Audiveris installed, the desktop launcher offers **Create practice score**. Review the recognized notes, rhythms and repeats before graded practice. If you have a matching digital score open, choose **Attach to current score**. [Start from a PDF](../README.md#if-you-only-have-a-piano-pdf)
+
 Open the digital score in **Scores**, then choose **PDF → Attach PDF** and select the local printed edition. MusicXML, MXL and scores opened through the existing MIDI or Guitar Pro importer all supply the trainer's notes and timing. The PDF supplies the page you read. The virtual keyboard, hand assignments, grading and three practice modes still use the digital score.
 
-A new score/PDF pair opens in **Mark measures** with a blank map. Drag a box around the first measure, covering both piano staves even when one hand rests. The measure selector advances after each box. Or choose **Find boxes in score** to review suggested boxes. Choose **Done marking** when you are ready to practice. Reattaching the same pair with saved boxes opens directly in reading view, even if you marked only part of the score.
+Attaching a PDF manually to a new score/PDF pair opens **Mark measures** with a blank map. Drag a box around the first measure, covering both piano staves even when one hand rests. The measure selector advances after each box. Or choose **Find boxes in score** to review suggested boxes. Choose **Done marking** when you are ready to practice. Reattaching the same pair with saved boxes opens directly in reading view, even if you marked only part of the score.
 
 The marker uses the digital score’s measure labels. If the score labels a pickup **0** and the first full bar **1**, mark them in that order. Scan previews, the reader and **First printed measure** show the same labels, including letters such as **7a**. For MIDI and Guitar Pro imports, the labels come from the converted score. When a label is missing, the marker shows **0** for a recognized opening pickup and otherwise uses the bar’s one-based position.
 
@@ -27,6 +29,33 @@ Click a box in reading view to pause and seek. Open **Scores → PDF** to change
 In **Scores → PDF → Space above staff**, choose **Compact** (6% of the rendered page width), **Standard** (15%, the default), or **Extra** (24%). Extra leaves more room for high notes, fingerings and instructions above the staff. The reader limits that space at the page top and in short viewports so the whole highlighted measure fits whenever possible. The browser remembers the choice for this PDF, including when another arrangement uses the same file.
 
 Playback and **Reset** use the selected spacing when **Auto Scroll** is on. Turn it off to keep reading where you scrolled while the highlight follows the digital score.
+
+### Optional Audiveris highlights
+
+Under **Scores → PDF → Practice markers**, **Measure box and beat line** shows the current measure, the horizontal beat line and any graded feedback strips. **Audiveris note positions** shows a vertical cursor at the saved printed note or chord. Choose either, both, or neither. Turning a marker off keeps its saved data and practice still counts toward your score. **Clear boxes…** removes the measure rectangles. **Clear positions…** removes the saved Audiveris positions and their corrections. Each command asks for confirmation and keeps the other markers and the repeat assignments.
+
+**Save to Library** stores both sets of markers, including hidden markers and their display choices, with the score and PDF. Library backups carry them to another browser. Changes to an open library entry are also saved there.
+
+During practice, a narrow translucent vertical band crosses the printed staff at each saved note or chord position. A chord gets one band through the notes played together. Individual noteheads keep their printed color.
+
+**Create practice score from PDF** attaches the original PDF and opens a highlight review from the same scan. **Save highlights** accepts the measure boxes and positions together. **Cancel** discards the draft. Choose **Use existing Audiveris scan** under **Mark measures** to review it again, including after library reopen. During playback the PDF shows a measure box and a vertical strip at the current note or chord. Notes sounding together share the strip.
+
+If the review says playback skips a measure, the digital score’s repeat order never visits that written bar. You can still save its position. Compare the recognized endings with the print and correct the digital score if playback jumps to the wrong place.
+
+1. Open **Scores → PDF → Mark measures**. Choose **Import Audiveris highlights…** for an existing export, or use **Analyze this PDF with Audiveris** in the desktop launcher to create the export locally. Select a movement if prompted. A full-score export starts at the first written measure. For a shorter passage, select its starting page and printed measure before importing. [Desktop setup](../README.md#optional-desktop-pdf-analysis)
+2. Check the measure shown in the preview. Existing boxes take priority. For an uncropped matching page, the import can also propose boxes from the export. If the preview shows the wrong part of the page, cancel and mark the boxes first.
+3. Use **← Previous** and **Next →** to step through measures, or pick a measure from the list to jump there. The left and right arrow keys also step through measures when you are outside a dropdown or input. Choose **Next missing** to go straight to an unplaced note or chord.
+4. Look at **Digital score** to see which pitches start together. The small grand staff places middle C halfway between treble and bass. Find the same note or chord in the PDF and click its horizontal position once. To work through several gaps, check **Auto-advance on click**. Each click that fills a gap selects the next missing position, even in another measure. After the final gap, you can inspect your last placement and save.
+5. **Suggest a position** previews a dashed line when a printed note matches an expected pitch or falls near the expected position between neighboring marks. Check **Show suggestions automatically** to see the first candidate as soon as you reach a gap. It starts off by default and works independently of **Auto-advance on click**. If several positions qualify, **Next suggestion** cycles through them. Click the PDF to place the mark yourself, or choose **Use suggestion** to accept the dashed line and keep the attack selected. You can also use the slider, or leave the spot open. Saving with only a dashed preview leaves that spot missing. To move an existing spot, select its attack first. The selected line is orange. Measures marked **check** have a pitch, rhythm or column-count disagreement worth inspecting.
+6. Choose **Save highlights** at any time. The missing count covers the whole review, with a separate count for the selected measure. During practice the vertical cursor skips unplaced notes and appears again at the next saved position. For a horizontal guide through those gaps, enable **Measure box and beat line** and make sure the measure has a box. **Cancel** discards the draft. The original digital score supplies the notes, timing, repeats and grading.
+
+Repeat visits reuse the same positions. Save the score and PDF to the library to reopen them together. To touch up an accepted scan, open the saved song and choose **Scores → PDF → Edit saved note positions…**. This opens the saved positions directly, even with Audiveris offline or the markers hidden. **Next missing** visits a gap. **Suggest a position** appears when a saved candidate fits. For an inaccurate position that was already filled, select its measure and attack, then click the correct printed note. **Save highlights** keeps the edits and **Cancel** discards the draft. **Mark measures → Review saved highlights** opens the same editor.
+
+Suggestions are saved with their measure for later review. For highlights saved before suggestions were introduced, import the matching MXL again to add candidates. Your previously placed spots take priority.
+
+On a notation-plus-TAB page, the highlight importer can read the upper notation when Audiveris identifies the lower staff as TAB or exports it separately with only rests. For new boxes, the reader checks for a five-line staff above a six-line staff on the attached PDF. It proposes a box around the upper notation. If the rows cannot be aligned, use **Find boxes** or draw your boxes, then import the MXL again. Existing boxes keep the bounds you chose. Exports with two separately sounding parts and no clear TAB designation need a notation-only export or ordinary measure marking.
+
+The two marking tools can work in sequence. Use **Find boxes** when you want whole-measure highlights, when you want to mark just an excerpt, or when the imported boxes need help. Add Audiveris highlights when you want more precise positions inside those measures. If you like the boxes Audiveris proposes, you can save them in the review and skip **Find boxes**.
 
 ## Repeats and endings
 
@@ -81,7 +110,7 @@ The whole-score scan and numbering checks were ported from Guitar Trainer Studio
 
 Library attachment storage, reference cleanup and portable backups were adapted from Guitar Trainer Studio under the project AGPL. [Guitar Trainer commit 3a7752b](https://github.com/ztbishop/guitar-trainer-studio/commit/3a7752b)
 
-The PDF shows a 14-pixel translucent blue guide above the current event during playback. **Practice → Visual Feedback → Highlight correct / incorrect notes (on staff)** adds live green for held correct notes and live red for held wrong notes, with red taking priority. Completed graded events leave green for a clean event or red for a wrong or missed note.
+With **Measure box and beat line** enabled, the PDF shows a 14-pixel translucent blue guide above the current event during playback. **Practice → Visual Feedback → Highlight correct / incorrect notes (on staff)** adds live green for held correct notes and live red for held wrong notes, with red taking priority. Completed graded events leave green for a clean event or red for a wrong or missed note.
 
 In PDF and Side by side, completed strips stay above the current and previous measure in playback order. Pause or finish to see only the red strips from the attempt. A mistake on an earlier repeat pass still appears if you later play the same beat cleanly. Multiple mistakes at the same printed interval share one strip. A wrong key you already played appears if you pause mid-chord. Pausing does not grade the notes you still had to play.
 
@@ -89,8 +118,12 @@ Resume to return to the two-measure window. A loop restart clears the loop range
 
 ### Beat guide trial and Guitar Trainer handoff
 
-On nearby reading pages, the guide can use a separate first-note position when the PDF exposes recognizable music-font glyphs. It requires a clef before the first notehead, another note column, and no recognized leading rest. Arirang's opening bar uses this adjustment. PDFs with unsupported glyphs, scanned pages, or boxes without a clear match use the full box. The guide still distributes the remaining events by time, so uneven printed spacing can affect alignment.
+The [Audiveris handoff for Guitar Trainer](AUDIVERIS_GUITAR_HANDOFF.md) covers PDF-to-score conversion, optional printed-note highlights, the review editor, implementation commits and the existing guitar workflows to check before porting.
 
-The segment begins at the event’s offset from the written measure start and spans the event’s scheduled score duration, capped at the barline. Both values are expressed as fractions of the written measure duration and applied between the first-note position and the right edge of the box when available. A group of noteheads in a single PDF text item can confirm that later notes exist, as in Arirang measure 11. The reader still requires a standalone glyph to locate the first notehead's center. The reader extracts glyphs once per nearby page and keeps the result in memory. Highlighting, click-to-seek and saved box geometry use the full box.
+At a system opening, the guide can start over the first sounding note in either hand. If both hands begin with a rest, the strip appears when the first note sounds. A simultaneous chord gets one strip. Click anywhere in the measure box, including the clefs or leading rest, to go to that measure.
+
+On a music-font PDF, the reader looks for a clef, a standalone notehead and later notes. A grouped run can confirm the later notes, as in Arirang measure 11. On an image-only page, it checks for filled noteheads on a pair of five-line staves and uses the digital score to determine which staff plays first. Indistinct photographs, ambiguous entrances and unsupported symbols use the full-box guide.
+
+The digital score sets the timing. When the reader finds an opening notehead, it distributes the remaining time between that notehead and the right barline. Uneven engraving can still put later strips between notes. See the [four opening examples and photographed Bach comparison](diagnostics/PDF_BEAT_POSITION_STUDY.md).
 
 For an alphaTab trial after piano acceptance, use Guitar Trainer’s playback visit to resolve the printed box, then express the beat’s start, end and measure duration in the same tick coordinate system. Reuse Guitar Trainer’s live wrong-input state and finalize each segment from its grading outcome. Keep completed marks for review and clear the relevant marks on loop restart. Check pause, seek, repeats, wrong-key release and a correction in Wait mode.

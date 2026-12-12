@@ -2,12 +2,29 @@
 const LibraryPDF = {
     hash(bytes) { return scoreContentFingerprint(new Uint8Array(bytes), 'pdf-v1'); },
 
+    validHighlights(guide) {
+        if (guide === undefined) return true;
+        if (!Number.isSafeInteger(guide?.source) || guide.source < 1 ||
+            !Array.isArray(guide.points) || !guide.points.length) return false;
+        let lastTime = -1, lastX = -1;
+        return guide.points.every(p => {
+            if (!Number.isInteger(p?.t) || p.t <= lastTime || p.t >= 1e8) return false;
+            lastTime = p.t;
+            if (p.candidates !== undefined && (!Array.isArray(p.candidates) ||
+                !p.candidates.every(x => Number.isFinite(x) && x >= 0 && x <= 1))) return false;
+            if (p.x === null) return true;
+            if (!Number.isFinite(p.x) || p.x <= lastX || p.x > 1 || p.x < 0) return false;
+            lastX = p.x;
+            return true;
+        });
+    },
+
     validBoxes(boxes, pageCount) {
         if (!boxes || typeof boxes !== 'object' || Array.isArray(boxes)) return false;
         return Object.entries(boxes).every(([number, box]) =>
             /^[1-9]\d{0,4}$/.test(number) && Number.isInteger(box?.page) && box.page >= 1 && box.page <= pageCount &&
             [box.x, box.y, box.w, box.h].every(Number.isFinite) && box.x >= 0 && box.y >= 0 &&
-            box.w > 0 && box.h > 0 && box.x + box.w <= 1.000001 && box.y + box.h <= 1.000001);
+            box.w > 0 && box.h > 0 && box.x + box.w <= 1.000001 && box.y + box.h <= 1.000001 && this.validHighlights(box.highlights));
     },
 
     validateAttachment(pdf, assets) {
@@ -16,7 +33,16 @@ const LibraryPDF = {
             !Array.isArray(pdf.mapping) || !pdf.mapping.every(n => n === null || Number.isSafeInteger(n) && n > 0))
             throw new Error('Invalid library backup: invalid PDF reference or measure mapping.');
         const {hash, fileName, pageCount, boxes, mapping} = pdf;
-        return {hash, fileName, pageCount, boxes, mapping};
+        if (pdf.showMeasureBoxes !== undefined && typeof pdf.showMeasureBoxes !== 'boolean' ||
+            pdf.noteAnchors !== undefined && (!this.validBoxes(pdf.noteAnchors,pageCount) ||
+                Object.values(pdf.noteAnchors).some(box=>!box.highlights)))
+            throw new Error('Invalid library backup: invalid PDF practice markers.');
+        const scanSource = pdf.scanSource;
+        if (scanSource !== undefined && (typeof scanSource!=='string' || !/^[a-f0-9]{32}$/.test(scanSource)))
+            throw new Error('Invalid library backup: invalid Audiveris source.');
+        return {hash, fileName, pageCount, boxes, mapping, ...(scanSource && {scanSource}),
+            ...(pdf.noteAnchors !== undefined && {noteAnchors:pdf.noteAnchors}),
+            ...(pdf.showMeasureBoxes !== undefined && {showMeasureBoxes:pdf.showMeasureBoxes})};
     },
 
     encode(buffer) {

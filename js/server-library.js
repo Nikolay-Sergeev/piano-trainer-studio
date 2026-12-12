@@ -71,8 +71,8 @@
             const response = await request(`pdfs/${esc(hash)}`, { response: 'raw' });
             return { hash, bytes: await response.arrayBuffer() };
         },
-        async updatePdfMapping(id, hash, boxes, mapping) {
-            await send(`${path(id)}/pdf-mapping`, { hash, boxes, mapping }, 'PATCH');
+        async updatePdfMapping(id, hash, boxes, mapping, { noteAnchors, showMeasureBoxes } = {}) {
+            await send(`${path(id)}/pdf-mapping`, { hash, boxes, mapping, noteAnchors, showMeasureBoxes }, 'PATCH');
             return true;
         },
         async getScoreById(id) { return id ? loadScore(await request(path(id))) : null; },

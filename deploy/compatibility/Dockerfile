@@ -3,7 +3,7 @@ WORKDIR /app
 COPY assets ./assets
 COPY js ./js
 COPY index.html style.css site.webmanifest version.json quick-start.html LICENSE ./
-COPY local-web-server.js ./
+COPY local-web-server.js desktop-audiveris.js ./
 COPY deploy/compatibility/probe.* /compatibility/
 ENV PIANO_TRAINER_APP_HOST=0.0.0.0 PIANO_TRAINER_APP_PORT=8080
 USER node

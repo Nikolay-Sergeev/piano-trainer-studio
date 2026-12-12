@@ -19,11 +19,25 @@ The previously reproduced runtime defects FIX-001–FIX-007 have implementations
 - [ ] **Self-hosting device acceptance.** Verify LAN HTTPS, cookie and upload handling, direct Casio USB MIDI, and practice modes in MIDIWeb on the actual iPad. Open a fresh MIDIWeb tab, expand the score, and try the toolbar in portrait and landscape. Repeat with MIDIWeb's own fullscreen enabled and record the MIDIWeb version if taps still fail. In Safari, try the same toolbar and Full Screen on Play. [Compatibility checklist](IPAD_SETUP.md) · [Fullscreen browser checks](DEVELOPMENT.md#fullscreen-practice-checks)
 
 - Check the [PDF beat guide](COMPANION_PDF.md#beat-guide-trial-and-guitar-trainer-handoff) on physical piano. Try the [spacing choices](COMPANION_PDF.md#space-above-the-staff) at your usual playing zoom.
-  - The reader now identifies a separate first-note position from supported PDF text glyphs. Chrome verified the Arirang opening bar and full-box fallback. Check additional system starts and exports in practice.
+  - Four scanned grand-staff openings now pass in Chrome, including bass first and a repeated leading rest. Check additional editions and physical playing feel. [Study and regression](diagnostics/PDF_BEAT_POSITION_STUDY.md)
+  - [x] Import optional Audiveris MXL positions and save reviewed corrections with the PDF. Chrome verified the photographed Träumerei after library reopen, including repeats and original-score grading. Cropped phone photos and human review time remain open. [Acceptance check](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Offer reviewable suggestions and run installed Audiveris from the desktop launcher. Verified both Träumerei workflows on Windows. The Mac installer and launcher combination still needs a device check. [Setup](../README.md#optional-desktop-pdf-analysis) · [Results](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Show Audiveris progress and keep unsuccessful highlight matches visible. Verified Windows recognition stages and page counts. Checked upper-notation box coverage on all 145 measures of the mixed notation/TAB Arirang edition. Other layouts and individual note positions still need musical review. [Checks](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Reuse a PDF-created score’s scan for optional highlight review. Allow written bars skipped by misread repeat endings to keep their PDF positions, and identify them in review. Reproduced with the 36-bar *Some Day My Prince Will Come* export. [Regression](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Give each score independent visibility and clear controls for PDF measure boxes and Audiveris positions. Store both in the score library and portable backup. [Marker regression](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Tie the horizontal beat line and completed feedback strips to **Measure box and beat line**, including paused mistake review. [Four marker combinations](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Expose saved Audiveris position editing directly in the Scores menu and match the resting PDF cursor to the notation cursor’s color and opacity. [Browser checks](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Replace the misleading fallback message and let players step through the highlight review one measure at a time. Chrome verified navigation, missing counts, draft cancellation and playback at an unplaced note with boxes on and off. [Review checks](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Let a player compare the selected digital chord with the PDF and click through missing positions in sequence. Chrome verified the middle-C ledger, within-measure and cross-measure advance, corrections and library reopening. [Editor checks](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Offer automatic dashed previews for missing PDF positions. Chrome verified manual and automatic review, advancing into a gap, and reopening a score saved with an unconfirmed preview. [Preview checks](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+  - [x] Document Piano’s shipped Audiveris workflows and their implementation commits for Guitar Trainer’s reuse assessment. Guitar runtime acceptance is pending a Guitar-side trial. [Cross-project handoff](AUDIVERIS_GUITAR_HANDOFF.md)
 
 ### Companion scores and practice workflows
 
+- [x] Display the reviewed Audiveris position across the printed staff during practice and handle a single five-line staff when proposing measure boxes. Checked the six-page Arirang scan with the recognized MXL and the separate digital score. [PDF highlights](COMPANION_PDF.md#optional-audiveris-highlights)
+
 - [x] **Open a single desktop score in empty notation.** Chrome fixture drops covered native and converted formats, retry, picker replacement and preservation of active practice and its PDF. [Coverage and platform limits](DEVELOPMENT.md#desktop-score-drops)
+- [x] Accept PDFs in Open File and empty-pane drops. Offer local Audiveris conversion explicitly, flag transcription errors before grading, and offer attachment to an existing digital score. [Browser checks](DEVELOPMENT.md#desktop-score-drops)
 - [x] **Practice with notation and a companion PDF side by side.** Verified shared grading, independent zoom, horizontal beat following and a loop across the printed page turn in *Clair de Lune*. [Browser checks and timings](DEVELOPMENT.md#split-view-practice-checks)
 - [ ] **Reduce the divider-release pause on long piano scores.** At 3440 × 1440 the single re-engraving of the 72-measure *Clair de Lune* took 695 ms, with a 775 ms frame gap. The guide moved without re-engraving during the drag. [Measured comparison](DEVELOPMENT.md#split-view-practice-checks)
   - Single line now reuses its SVG on width-only changes. Moonlight's full strip reflow took 306 ms, while the optimized divider reached the next frame in 23 ms. Auto-fit still took 370 ms and remains open. The original Clair de Lune source was unavailable for this follow-up.
@@ -43,6 +57,9 @@ The previously reproduced runtime defects FIX-001–FIX-007 have implementations
 - [ ] **Owner acceptance.** Try a publisher's piano part with printed first and second endings and an imperfect scan. Check touch editing on iPad and play with physical MIDI. Review the extra suggested box in the three-measure Guitar Pro smoke fixture. [Observed results](DEVELOPMENT.md#companion-pdf-checks)
 - [ ] **Manual recording sync.** If a piano recording becomes part of practice, test a small tap/anchor workflow against a repeated passage before considering the full Guitar Trainer editor.
 - [ ] **Standalone PDF + recording.** Track separately as an optional tap-timed, ungraded Realtime workflow without a digital score.
+- [x] Document graded practice starting with only a printed piano PDF. Chrome opened the real Träumerei Audiveris export as the sole score and credited its pickup in Wait for Me. [README walkthrough](../README.md#if-you-only-have-a-piano-pdf)
+- [x] Start a practice score from the PDF picker through desktop Audiveris. The Windows launcher converted the Träumerei page, opened the selected movement, and saved and reopened the score with its source PDF. [PDF-first check](DEVELOPMENT.md#audiveris-pdf-highlight-import)
+- [x] Fix the reproduced page-size failure with the six-page *Arirang Fantasy* PDF. The adjusted scan opened in Chrome and accepted the opening input. The export has 142 measure elements compared with 145 in the existing digital score, so musical proofreading remains necessary. [Reproduction and limits](DEVELOPMENT.md#audiveris-pdf-highlight-import)
 - [ ] **Score-based Auto-sync.** Evaluate separately on actual piano recordings after manual recording mapping works.
 - [x] **Looper Speed Trainer.** Realtime training increases the tempo after complete transport loops and holds at the target. [Behavior](PRACTICE_ENGINE.md#speed-trainer) · [Browser regression](DEVELOPMENT.md#speed-trainer-checks)
 - [x] **Remember score loops.** Desktop Chrome verified that a different score starts with Loop off and that enabled and disabled loops reopen with their own bounds after reload. [Storage behavior](SCORES_AND_STORAGE.md#saved-score-loops)
@@ -98,6 +115,10 @@ These are maintenance or product recommendations, not confirmed runtime failures
 Maintenance evidence: [review recommendations](CODE_REVIEW_2026-10-20.md#maintenance-recommendations). Longer-term scales, triads, arpeggios, chord progressions and bundled desktop runtimes remain [unapproved product ideas](PROJECT_CONTEXT.md#future-ideas-not-implementation-requests).
 
 ## Completed or superseded work
+
+- Verified [signed-in PDF markers](SERVER_STORAGE.md) after clearing measure boxes and reopening a score in Chrome. The server regression checks invalid positions and backup restoration. Chrome also passed the companion PDF view switch at widths from 320 to 1280 pixels after the hover movement was removed. [PDF checks](DEVELOPMENT.md#companion-pdf-checks)
+
+- Point the GitHub README to the LED setup guide in Markdown and use the HTML viewer from the website README. [Implementation and validation](CHANGELOG.md#december-9-2026---open-the-led-guide-from-the-readme)
 
 - Library PDF storage and backups now retain score-specific boxes and repeat mappings. The version-1 backup regression checks all bundled entries without assuming a fixed demo count. [Library PDF checks](DEVELOPMENT.md#companion-pdf-checks)
 
