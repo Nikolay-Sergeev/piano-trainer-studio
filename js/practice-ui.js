@@ -83,6 +83,8 @@
     byId('review-history').addEventListener('click', event => {
         event.stopPropagation();
         showToolbarPanel(byId('practice-popup'), status);
+        // Keep stale controls out of reach until the toggle event rebuilds them for this score.
+        if (!history.open) list.hidden = true;
         history.open = true;
         requestAnimationFrame(() => history.querySelector('summary').focus({preventScroll:true}));
     });

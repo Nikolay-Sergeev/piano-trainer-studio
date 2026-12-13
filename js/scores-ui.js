@@ -568,6 +568,7 @@ function createFolderListRow(option, { activeFolderId = '__all__', folders = [],
 
         const indicator = document.createElement('span');
         indicator.className = 'scores-select-indicator';
+        indicator.setAttribute('aria-hidden', 'true');
         indicator.textContent = selectedSet.has(option.value) ? '✓' : '';
         row.appendChild(indicator);
 
@@ -957,6 +958,7 @@ function createScoreRow(score, { compact = false, selectedSet = null } = {}) {
 
         const indicator = document.createElement('span');
         indicator.className = 'scores-select-indicator';
+        indicator.setAttribute('aria-hidden', 'true');
         indicator.textContent = selectedSet.has(score.id) ? '✓' : '';
         row.appendChild(indicator);
         row.appendChild(buildRowContent());

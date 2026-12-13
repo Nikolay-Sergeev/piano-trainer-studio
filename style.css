@@ -1294,6 +1294,7 @@ fieldset {
     .score-empty-content:has(#recent-scores:not([hidden])) { padding-block: 4px; gap: 0 8px; }
     .score-empty-content h2, #recent-list button:nth-child(n+2) { display: none; }
     .welcome-actions button, .welcome-links button { font-size: .78rem; padding-inline: 3px; }
+    .welcome-links button { padding-inline: 1px; }
     .welcome-actions button { min-height: 40px; }
     .score-empty-content .score-empty-details, .score-empty-content .welcome-guitar {
         font-size: .75rem; line-height: 1.1; margin-top: 4px;

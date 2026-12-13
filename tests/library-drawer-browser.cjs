@@ -113,7 +113,8 @@ async function main() {
         await button('Manage scores').waitFor();
         await resize(390);
         await button('Manage folders').press('Enter');
-        await button('First').press('Space');
+        await page.locator('.scores-folder-list-item.scores-manage-row-button').filter({hasText:'First'}).press('Space');
+        assert.equal(await button('First').getAttribute('aria-pressed'),'true');
         await snap('library-folders-phone');
         await button('Second').click();
         await button('Deselect All').click();
