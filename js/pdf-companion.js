@@ -2,6 +2,8 @@
 // AGPL-3.0. See LICENSE and docs/COMPANION_PDF.md.
 import {sourceMeasureLabels, scoreVisits, visitIndex, mapVisitRange} from './pdf-visits.js';
 import {editPageBoxes, replacePageBoxes, addScoreBoxes, planScoreBoxes} from './pdf-box-review.js';
+import {parseScanLayout, findScanHint, markScanIssue, revealScanIssue} from './pdf-scan-hints.js';
+import {prepareScanReview, scanReviewControls} from './pdf-scan-review.js';
 import {barlineHandle} from './pdf-barline-controls.js';
 import {mountPdfEditor} from './pdf-editor-layout.js';
 import {readingPages} from './pdf-reading-pages.js';
@@ -9,6 +11,7 @@ import {attackReferenceNotes, importPositions, resizeHighlightBox, timeKey} from
 import {highlightReview} from './pdf-highlight-review.js';
 import {desktopAnalysis, hasDesktopAnalysis} from './pdf-desktop-analysis.js';
 import {measureOpening} from './pdf-beat-anchors.js';
+import {printedSources} from './pdf-written-beats.js';
 import {initPdfViewLayout} from './pdf-view-layout.js';
 
 export function measureBox(page, a, b) {
@@ -41,21 +44,24 @@ function initPdfCompanion() {
     if (scoreRenderWidthChanged()) resizePracticeNotation(displayTime, {widthOnly:true});
     scrollNotationToCursor(undefined, true);
   });
-  let labels = [];
+  let labels = [], scanLayout;
   const printedMeasure = position => labels[position - 1] ?? String(position);
   let proposals=null, scanVersion=0, loopMeasures=null, loopKey;
   let scoreReview = null;
   let attachedFile, attachedHash, boundScoreId, editRevision = 0, needsRetry = false;
+  let pendingMapping;
   let scanSource, scanXml;
   const find=byId('find'), action=byId('action'), replace=byId('replace');
   const findPage = byId('find-page'), useScore = byId('use-score');
+  const showIssue = byId('show-issue');
   const findArea = byId('find-area'), selectAreas = byId('select-areas');
   const scanAreas = byId('scan-areas'), undoArea = byId('undo-area');
   let selection = null;
   const dialog = byId('highlight-review'), picker = byId('position-file');
   const reviewPositions = highlightReview(dialog);
   const analysisDialog = byId('analysis');
-  document.body.append(analysisDialog,dialog);
+  const setup = byId('cursor-setup');
+  document.body.append(analysisDialog,dialog,setup);
   const analysis = desktopAnalysis(analysisDialog);
   let desktopAvailable = false;
   hasDesktopAnalysis().then(available => {
@@ -88,21 +94,41 @@ function initPdfCompanion() {
   }
   let pageAspects = [];
   function reviewHighlights(rows, {saved = false, startMeasure} = {}) {
-    const version = generation, revision = editRevision;
+    const version = generation, revision = editRevision, score = osmd.Sheet;
+    const libraryId = boundScoreId, marking = editing;
+    function checkDraft() {
+      if (version!==generation || revision!==editRevision || score!==osmd.Sheet || editing!==marking ||
+          libraryId!==boundScoreId || (libraryId && AppState.currentScoreLibraryId!==libraryId)) {
+        throw Error('The score or PDF markings changed. Reopen the review.');
+      }
+    }
     const played = new Set(visits.map(v=>v.measure));
     for (const row of rows) {
       row.referenceNotes = attackReferenceNotes(osmd.Sheet.SourceMeasures[row.source-1]);
       row.labels = new Map([...row.referenceNotes].map(([t,notes])=>[t,notes.map(n=>n.name).join(' ')]));
       row.skipped = !played.has(row.source);
     }
-    reviewPositions(rows,pdf,printedMeasure,reviewed => {
-      if (version !== generation || revision !== editRevision || (!saved && !editing)) return;
+    reviewPositions(rows,pdf,printedMeasure,async reviewed => {
+      checkDraft();
+      const nextBoxes = {...boxes}, nextAnchors = {...noteAnchors};
       for (const {number,box,source,points,enabled,needsReview} of reviewed) {
-        const frames = noteAnchors[number] ? noteAnchors : boxes;
+        const frames = noteAnchors[number] ? nextAnchors : nextBoxes;
         frames[number] = {...box, ...(!saved && {automatic:false}), highlights:{source,points,enabled:enabled!==false,
           ...(needsReview && {needsReview:true})}};
+        if (!LibraryPDF.validHighlights(frames[number].highlights)) {
+          throw Error('Check the positions in measure '+printedMeasure(number)+' or clear an uncertain spot.');
+        }
       }
-      saveBoxes(); finishMarking();
+      // Keep the live reader and local cache on the last save until the
+      // library transaction succeeds. A failed review can be retried or cancelled.
+      if (libraryId) {
+        await persistMapping({...markerData(),boxes:nextBoxes,noteAnchors:nextAnchors});
+        checkDraft();
+      }
+      boxes = nextBoxes;
+      noteAnchors = nextAnchors;
+      rememberBoxes();
+      finishMarking();
     },startMeasure);
   }
   function editSavedPositions() {
@@ -110,34 +136,36 @@ function initPdfCompanion() {
       ({number:Number(n),box,...structuredClone(box.highlights)}));
     if (rows.length) reviewHighlights(rows,{saved:true,startMeasure:editing ? Number(measure.value) : mapping[currentVisit]});
   }
-  byId('edit-positions').onclick = editSavedPositions;
   byId('resume-positions').onclick = () => {
+    if (!pdf || (editing && (selection || scoreReview || proposals || find.disabled))) return;
     hideToolbarPanels(true);
     pausePlaybackFromToolbar();
-    editSavedPositions();
+    setup.showModal();
   };
-  byId('import-positions').onclick = () => picker.click();
+  byId('close-setup').onclick = () => setup.close();
+  setup.onclose = () => {
+    if (!dialog.open && !analysisDialog.open && !view.hidden) scroll.focus({preventScroll:true});
+  };
+  byId('edit-positions').onclick = () => { setup.close(); editSavedPositions(); };
+  byId('import-positions').onclick = () => { setup.close(); picker.click(); };
   function importForCurrentMeasure() {
     const version = generation, revision = editRevision, scan = scanVersion;
-    const first = Number(measure.value), firstPage = page;
+    const marking = editing;
+    const first = marking ? Number(measure.value) : mapping[currentVisit] || 1;
+    const firstPage = marking ? page : reviewBoxes()[first]?.page ?? page;
     return async (selected,signal) => {
       const xml = typeof selected==='string' ? selected : await extractMusicXmlFromMxl(await selected.arrayBuffer());
       function checkSelection() {
         signal?.throwIfAborted();
-        if (version!==generation || revision!==editRevision || scan!==scanVersion || !editing) {
+        if (version!==generation || revision!==editRevision || scan!==scanVersion || editing!==marking) {
           throw Error('The score or markings changed. Choose the starting measure and import the MXL again.');
         }
       }
       checkSelection();
-      const sources = new Map();
       // A misread ending can omit written bars from every playback visit.
       const writtenOrder = mapping.every((printed,i)=>printed===visits[i].measure);
-      mapping.forEach((printed,i) => {
-        const source = visits[i].measure;
-        sources.set(printed,!sources.has(printed) || sources.get(printed)===source ? source : null);
-      });
       const rows = await importPositions(xml,{boxes:reviewBoxes(),score:osmd.Sheet.SourceMeasures,first,firstPage,
-        pages:pageAspects,sourceFor:number=>writtenOrder ? number : sources.get(number),readTabSystems:async number => {
+        pages:pageAspects,sourceFor:number=>writtenOrder ? number : sourceFor(number),readTabSystems:async number => {
           checkSelection();
           if (!pageAspects[number-1]) return [];
           const {readPdfRaster,notationAboveTab} = await import('./pdf-measure-detection.js');
@@ -151,7 +179,10 @@ function initPdfCompanion() {
     const version = generation;
     try { await importForCurrentMeasure()(selected); }
     catch (error) {
-      if (version === generation && editing) message('Could not import PDF highlights. '+error.message);
+      if (version === generation) {
+        if (mode === 'notation') { mode = 'pdf'; sync(); }
+        message('Could not import PDF highlights. '+error.message);
+      }
     }
   }
   picker.onchange = () => {
@@ -159,9 +190,13 @@ function initPdfCompanion() {
     picker.value = '';
     if (selected) reviewScan(selected);
   };
-  byId('analyze').onclick = () => scanXml ? reviewScan(scanXml) :
+  byId('reuse').onclick = () => { setup.close(); if (scanXml) reviewScan(scanXml); };
+  byId('analyze').onclick = () => {
+    setup.close();
     analysis.start(attachedFile,importForCurrentMeasure(),{pdfDocument:pdf});
+  };
   const pagesRoot=byId('pages');
+  const renderCorrections=scanReviewControls({byId,pagesRoot,scroll,goPage,refresh:describeReview});
   let beat, reviewingBeats = false;
   const recentVisits = [];
   const openings = new WeakMap();
@@ -273,8 +308,16 @@ function initPdfCompanion() {
       return refresh;
     } else cancelBeat();
   }
+  let sourceMapping, sources;
+  function sourceFor(number) {
+    if (sourceMapping !== mapping) {
+      sourceMapping = mapping;
+      sources = printedSources(mapping, visits);
+    }
+    return sources.get(number);
+  }
   const reader=readingPages(scroll,pagesRoot,jumpToMeasure,number=>{
-    if (analysisDialog.open || dialog.open) return;
+    if (analysisDialog.open || dialog.open || setup.open) return;
     if(number===page || view.hidden)return;
     if (scoreReview && !proposals) { goPage(number,false); return; }
     if(editing){
@@ -282,7 +325,7 @@ function initPdfCompanion() {
     } else {page=number;pageSelect.value=String(number);}
   },message,printedMeasure,() => {
     if (beat && !view.hidden && !editing && autoScroll.checked) reader.followBeat(beat.node);
-  },number => noteGuide(number)?.enabled !== false);
+  },number => noteGuide(number)?.enabled !== false, sourceFor, source=>scanLayout?.beats?.[source-1]);
   function message(text) {
     const status = byId('status');
     status.textContent = text;
@@ -302,23 +345,30 @@ function initPdfCompanion() {
     showBoxes.checked = showMeasureBoxes;
     showBoxes.disabled = byId('clear-boxes').disabled = !Object.keys(boxes).length;
     showNotes.disabled = byId('clear-notes').disabled = !guides.length;
-    byId('resume-positions').hidden = !guides.length;
+    byId('resume-positions').textContent = guides.length ? 'Edit note positions…' : 'Set up note cursor…';
+    byId('edit-positions').hidden = byId('clear-notes').hidden = !guides.length;
+    byId('reuse').hidden = !scanXml;
     showNotes.checked = guides.some(box=>box.highlights.enabled !== false);
     showNotes.indeterminate = showNotes.checked && guides.some(box=>box.highlights.enabled === false);
   }
-  function saveBoxes({forgetLocal = false} = {}) {
+  async function persistMapping(data) {
+    const {boxes:savedBoxes, mapping:savedMapping, ...options} = structuredClone(data);
+    const updated = await ScoreLibrary.updatePdfMapping(boundScoreId, attachedHash, savedBoxes, savedMapping, options);
+    if (!updated) throw Error('The saved attachment changed. Reopen the score.');
+  }
+  function rememberBoxes({forgetLocal = false} = {}) {
     editRevision++;
     updateMarkerControls();
     if (key) {
       if (forgetLocal) appLocalStorage.removeItem(key);
       else appLocalStorage.setItem(key, JSON.stringify({...markerData(), scanSource}));
     }
+  }
+  function saveBoxes(options) {
+    rememberBoxes(options);
     if (boundScoreId && AppState.currentScoreLibraryId === boundScoreId) {
       const version = generation, revision = editRevision;
-      const {boxes:savedBoxes, mapping:savedMapping, ...options} = structuredClone(markerData());
-      ScoreLibrary.updatePdfMapping(boundScoreId, attachedHash, savedBoxes, savedMapping, options).then(updated => {
-        if (!updated) throw new Error('The saved attachment changed.');
-      }).catch(error => {
+      pendingMapping = persistMapping(markerData()).catch(error => {
         if (generation !== version || revision !== editRevision) return;
         needsRetry = true;
         message('Could not update the library PDF markings. Use Save to Library to retry. ' + error.message);
@@ -443,6 +493,7 @@ function initPdfCompanion() {
       const first = Number(byId('from').value), last = Number(byId('through').value);
       const printed = unmap ? null : Number(byId('first').value);
       mapping = mapVisitRange(mapping, first, last, printed, measure.length);
+      if (!editing) { clearBeats(); reader.populate(boxes,boxElement,noteAnchors); }
       describeRangeChoices(first - 1, last - 1);
       saveBoxes();
       loopKey = undefined;
@@ -460,11 +511,7 @@ function initPdfCompanion() {
   function reviewControls() {
     const reviewing = !!(scoreReview || proposals);
     const overview = !!scoreReview && !proposals;
-    byId('import-positions').hidden = reviewing || !!selection || find.disabled;
-    byId('analyze').hidden = byId('import-positions').hidden;
-    byId('analyze').textContent = scanXml ? 'Use existing Audiveris scan' : 'Analyze this PDF with Audiveris';
-    byId('edit-positions').hidden = byId('import-positions').hidden || showNotes.disabled;
-    byId('resume-positions').disabled = editing && byId('import-positions').hidden;
+    byId('resume-positions').disabled = editing && (reviewing || !!selection || find.disabled);
     byId('review').hidden=!reviewing;
     find.hidden=findPage.hidden=byId('remove').hidden=reviewing || !!selection;
     findArea.hidden = reviewing || !!selection?.multiple;
@@ -499,6 +546,9 @@ function initPdfCompanion() {
       }
     }
     scanVersion++; proposals=null; scoreReview=null; selection=null;
+    showIssue.hidden=true;
+    renderCorrections(null);
+    markScanIssue(pagesRoot,null);
     pagesRoot.querySelectorAll('.pdf-scan-area').forEach(el=>el.remove());
     find.disabled=findPage.disabled=false;replace.checked=false;
     reviewControls();
@@ -511,19 +561,27 @@ function initPdfCompanion() {
       const {pages, protectedBoxes, starts} = scoreReview;
       const plan = planScoreBoxes(pages, protectedBoxes, starts, osmd.Sheet.SourceMeasures.length, scoreReview.selectionStart, printedMeasure);
       scoreReview.plan = plan;
+      // Use the same protected rectangles shown in the preview, in scan order.
+      const hint = !scoreReview.groups && scanLayout && findScanHint(scanLayout,
+        pages.map((group,i) => group.map((box,j) => plan.preview[i].get(plan.firsts[i]+j))), printedMeasure);
+      scoreReview.hint = hint;
+      showIssue.hidden = !hint;
+      markScanIssue(pagesRoot,hint);
+      const changes=renderCorrections(scoreReview,!proposals,printedMeasure);
+      const warning = [hint?.message,plan.error].filter(Boolean).join(' ');
       const count = pages.reduce((sum, group) => sum + group.length, 0);
       useScore.disabled = !!plan.error || (!!scoreReview.groups && !count);
       byId('use').disabled = false;
       if (proposals) {
         measure.value = String(scoreReview.selectionStart ?? plan.firsts[page-1]);
-        message('Page ' + page + ' of ' + pdf.numPages + '. ' + (plan.error || instructions[action.value]));
+        message((hint?.page===page ? '' : 'Page ' + page + ' of ' + pdf.numPages + '. ') + (warning || instructions[action.value]));
       } else {
         reader.preview(plan.preview,boxElement);
         const emptyAreas = scoreReview.groups?.flat().filter(g => !g.boxes.length).map(g => g.index + 1);
         const notice = emptyAreas?.length ? 'No boxes in selected areas ' + emptyAreas.join(', ') + '. ' : '';
         const summary = scoreReview.groups ? count + ' measure boxes in the selected areas. ' + notice :
           plan.preview.reduce((sum, entries) => sum + entries.size, 0) + ' measure boxes across ' + pdf.numPages + ' pages. ';
-        message(summary + (plan.error || 'Scroll to review, then choose ' + useScore.textContent + '.'));
+        message(summary + changes + (warning || 'Scroll to review, then choose ' + useScore.textContent + '.'));
       }
     } else {
       const result = addScoreBoxes(boxes, Number(measure.value), proposals, measure.length, printedMeasure);
@@ -532,11 +590,17 @@ function initPdfCompanion() {
     }
     paintBoxes();
   }
+  showIssue.onclick = () => {
+    if (!scoreReview?.hint) return;
+    goPage(scoreReview.hint.page,false);
+    revealScanIssue(pagesRoot,scroll);
+  };
   byId('correct-page').onclick = () => {
     proposals = scoreReview.pages[page-1];
     reader.placeEditor(page,sheet);
     action.value = 'draw';
     describeReview();
+    if (scoreReview.hint?.page === page) revealScanIssue(pagesRoot,scroll);
     action.focus({preventScroll:true});
   };
   useScore.onclick = () => {
@@ -571,7 +635,7 @@ function initPdfCompanion() {
         if (selection) {
           review.groups = groups;
           review.selectionStart = Number(measure.value);
-        }
+        } else prepareScanReview(review,scanLayout,protectedBoxes);
         endReview();
         goPage(firstPage);
         scoreReview = review;
@@ -715,6 +779,7 @@ function initPdfCompanion() {
   }
   function setEditing(value) {
     clearBeats();
+    if (setup.open) setup.close();
     if (dialog.open) dialog.close();
     editing = value;
     endReview();byId('position').hidden=true;
@@ -788,7 +853,7 @@ function initPdfCompanion() {
   function reset() {
     generation++;
     attachedFile = attachedHash = boundScoreId = null; needsRetry = false;
-    scanSource = scanXml = undefined;
+    scanSource = scanXml = scanLayout = undefined;
     reader.clear();
     documentTask?.destroy(); documentTask = null;
     pdf = null; key = null; boxes = {}; visits = []; mapping = []; labels = []; mode = 'pdf'; displayTime = undefined;
@@ -846,15 +911,18 @@ function initPdfCompanion() {
       pdf = loaded; key = storageKey; boxes = saved?.boxes || {};
       noteAnchors = LibraryPDF.validBoxes(saved?.noteAnchors,loaded.numPages) ? saved.noteAnchors : {};
       showMeasureBoxes = saved?.showMeasureBoxes !== false;
-      updateMarkerControls();
       const sourceHash = xml && (createdFromScan || saved?.scanSource) && scoreContentFingerprint(xml,'audiveris-layout');
       scanSource = sourceHash && (createdFromScan || saved?.scanSource===sourceHash) ? sourceHash : undefined;
       scanXml = scanSource ? xml : undefined;
+      updateMarkerControls();
       attachedFile = libraryFile; attachedHash = hash; boundScoreId = libraryId; needsRetry = false;
       const space = appLocalStorage.getItem('pt_pdfScrollSpace_' + hash);
       scrollSpace.value = space === 'compact' || space === 'extra' ? space : 'standard';
       visits = traversal;
-      labels = sourceMeasureLabels(xml,score.SourceMeasures);
+      const root = xml && new DOMParser().parseFromString(xml,'application/xml').documentElement;
+      labels = sourceMeasureLabels(root,score.SourceMeasures);
+      scanLayout = /^(xml|musicxml|mxl)$/i.test(AppState.currentScoreFileType)
+        ? parseScanLayout(root,score.SourceMeasures.length) : null;
       const limit = Math.max(score.SourceMeasures.length, ...Object.keys(reviewBoxes()).map(Number));
       mapping = Array.isArray(saved?.mapping) && saved.mapping.length === visits.length &&
         saved.mapping.every(n => n === null || Number.isInteger(n) && n > 0 && n <= limit)
@@ -1019,7 +1087,7 @@ function initPdfCompanion() {
     sync();
   }
   byId('clear-boxes').onclick = () => clearMarkers('boxes');
-  byId('clear-notes').onclick = () => clearMarkers('notes');
+  byId('clear-notes').onclick = () => { setup.close(); clearMarkers('notes'); };
   byId('forget').onclick = () => {
     if (!attachedFile) return;
     const libraryNote = boundScoreId && boundScoreId === AppState.currentScoreLibraryId
@@ -1094,6 +1162,8 @@ function initPdfCompanion() {
   file.onchange = () => { const selected = file.files[0]; file.value = ''; if (selected) open(selected); };
   new ResizeObserver(renderPage).observe(scroll);
   return {position, reset, attachment, bindSaved, restoreLibrary, offerPracticePdf, beginBeat, finishBeat, cancelBeat, setBeatReview,
+    transposeSnapshot: () => attachedFile && {...attachment(), mode, id:needsRetry ? null : boundScoreId},
+    restoreTransposeSnapshot: snapshot => open(snapshot.file, snapshot.pdf, snapshot.id, snapshot.mode),
     wrongBeat: midi => {
       if (!beat || !AppState.feedbackEnabled) return;
       beat.wrong = true;
@@ -1112,6 +1182,10 @@ function initPdfCompanion() {
     },
     resetBeats: (loopOnly = false) => clearBeats(loopOnly ? loopMeasures : undefined),
     needsLibrarySave: id => !!attachedFile && (id !== boundScoreId || needsRetry),
+    async hasUnsavedPdf() {
+      await pendingMapping;
+      return !!attachedFile && (!boundScoreId || boundScoreId !== AppState.currentScoreLibraryId || needsRetry);
+    },
     loopChanged: sync, loadZoom, scoreReady: () => { attach.disabled = false; }};
 }
 

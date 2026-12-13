@@ -8,7 +8,7 @@ Use the [developer index](README.md) to route a task to focused subsystem docs. 
 
 The frontend is static HTML/CSS/JavaScript with ordered classic scripts and shared globals, principally `AppState`. There is no frontend build step, framework, account service, or required application backend. OSMD uses VexFlow for engraving; Tone.js provides audio and metronome scheduling. Core libraries, Salamander piano samples, and webmscore/WASM conversion assets are bundled locally.
 
-`index.html` reads `version.json` during bootstrap and applies version query strings to app assets. It loads Tone.js and OSMD first, then storage adapters, state, transpose engine/UI, toolbar, library/UI, LEDs, MIDI, import conversion, feedback/debug, timing, hand assignment, expression source/resolver modules, and finally the trainer core. Preserve dependency order: earlier modules can define callbacks that are invoked only after core initialization.
+`index.html` reads `version.json` during bootstrap and applies version query strings to app assets. It loads Tone.js and OSMD first, then storage adapters, state, transpose engine/UI, toolbar, library/UI, LEDs, MIDI, import conversion, feedback/debug, timing, hand assignment, expression source/resolver modules, the trainer core and practice UI. Preserve dependency order. Earlier modules can define callbacks that are invoked only after core initialization.
 
 ## Current structure
 
@@ -22,7 +22,12 @@ The frontend is static HTML/CSS/JavaScript with ordered classic scripts and shar
 
 ## Current modules
 
+- `js/pdf-xml-beats.js` groups written MusicXML notes by onset in a single part, accounting for chords, voice changes, rests and ties. It checks the full attack sequence against the player and projects `default-x` from the right barline to accommodate braces. The PDF must confirm at least two noteheads and 70% of the positions in that measure. Confirmed centers use the PDF directly. The remaining positions use XML spacing. These temporary strips leave playback, grading and saved note positions alone.
+
 - `js/pdf-companion.js` owns PDF attachment, editing and box highlights. `js/pdf-view-layout.js` controls the two viewports and commits divider changes on release. `js/pdf-reading-pages.js` follows mapped measures and oversized beats using the rendered PDF geometry. `js/pdf-visits.js` walks a separate OSMD iterator to index visits. Deliberate seeks step the live cursor through the trainer core. PDF.js loads on attachment. [Reader, mapping and upstream sources](COMPANION_PDF.md)
+- `js/pdf-measure-detection.js` proposes boxes from the printed staves and barlines, independently of the digital measure count. Two distinct connecting bars can establish a pair when the left brace is missing. Selected piano excerpts still require both staves. `js/pdf-box-review.js` checks proposed numbers against the written score and protected boxes before acceptance. [Scanner checks](DEVELOPMENT.md#automatic-measure-boxes)
+- `js/pdf-scan-hints.js` reads print breaks and widths from the same MusicXML document used for source labels. It compares written rows with the whole-score scan and retains matching PDF edges. It only proposes joins or splits when the remaining dividers agree, with at least one confirmed interior divider on that page. Pages with protected markings stay untouched. The first unresolved mismatch gets an advisory marker.
+- `js/pdf-scan-review.js` prepares the two drafts once and handles comparison, change markers and navigation. Manual edits keep the chosen draft. The companion applies the same numbering checks and explicit acceptance path to either version. Markers and alternative drafts stay out of saved data.
 - `js/pdf-highlight-review.js` edits a draft of the printed positions. Its grand staff in `js/pdf-reference-staff.js` draws the selected digital pitches from the loaded score. The review derives these pitches again when reopened.
 
 - `js/storage.js` = guarded preference/session storage, session fallback and settings batch rollback; loads before state. IndexedDB scores never fall back to memory.
@@ -31,6 +36,9 @@ The frontend is static HTML/CSS/JavaScript with ordered classic scripts and shar
 - `js/score-expression-source.js` = read-only MusicXML wedge boundaries mapped to the loaded OSMD measure/staff identities; supplies expression metadata only, without editing XML, notes or engraving.
 - `js/score-expression.js` = fixed-dynamic, crescendo/diminuendo and articulation lookup for optional score-output velocity and gate; binds source wedge metadata per sheet and evaluates cached expressions by source position, with no cursor, grading or geometry ownership. See [expression rules](MIDI_AUDIO_LED.md#optional-expressive-score-playback).
 - `js/toolbar-ui.js` = toolbar/menu shell
+- `js/practice-ui.js` presents recent entries, virtual key sizing, practice status and results. Retry reuses the trainer's Reset and Play controls. The core owns readiness, grading and transport.
+- `js/practice-history.js` observes graded attacks, misses and recovered misses in memory. Core signals completion before a loop speed change or natural stop. The recorder defers [history storage](SCORES_AND_STORAGE.md#practice-history) until after transport handoff and flushes pending entries on page hide. Practice UI builds the list only when expanded.
+- `js/practice-transfer.js` prepares and merges [optional practice data](SCORES_AND_STORAGE.md#practice-data-in-library-transfers). HandAssignment computes source fingerprints independently of the live sheet. ScoreLibrary commits the IndexedDB merge before requesting preference writes. Results and history share the core's temporary review loop and save/return controls.
 - `js/appearance.js` = persisted Light/Soft Light/Dark selection; CSS paint changes only, without rerendering notation.
 - `js/numeric-controls.js` = presentation-only coarse numeric buttons; existing modules retain setting application. See [Menu controls](UI_CONTROLS.md).
 - `js/scores-ui.js` = score browser UI shell
@@ -47,17 +55,18 @@ The frontend is static HTML/CSS/JavaScript with ordered classic scripts and shar
 - `quick-start.html` and `js/quick-start-content.js` = supplementary help content; neither is referenced by the current index script chain. Current in-app help markup is in `index.html`.
 - `local-web-server.js` = optional Node static server and LAN connection-info page
 - `helper/server.js` = optional transport-only localhost WLED HTTP/DDP bridge
-- `desktop-audiveris.js` runs a separately installed Audiveris for the loopback app server. Each conversion uses a temporary directory. **Create practice score from PDF** opens the chosen MXL, attaches the source PDF and offers highlight review using its existing XML. The PDF attachment records a score fingerprint so the same scan can be reused after library reopen. **Analyze this PDF with Audiveris** supplies positions for a separately opened score.
+- `desktop-audiveris.js` runs a separately installed Audiveris for the loopback app server. Each conversion uses a temporary directory. **Create practice score from PDF** opens the chosen MXL, attaches the source PDF and offers highlight review using its existing XML. The PDF attachment records a score fingerprint so the same scan can be reused after library reopen. The **Precise note cursor** dialog groups local analysis, MXL import, scan reuse and editing for an attached PDF.
+- `js/pdf-written-beats.js` reads OSMD columns, written staff order and clefs for each unambiguous printed visit. `js/pdf-beat-placement.js` matches them against the five-line staves inside the box. `js/pdf-reading-pages.js` prepares matches for nearby pages and releases the grayscale data. The guide only changes PDF strip geometry. The clock, grading, engraved note anchors and saved Audiveris positions remain independent.
 - `debug-overlay.js` = supplementary root diagnostic file; not loaded by the current app index. Do not assume it owns the production feedback debug layer.
 - `style.css` and `index.html` = actual interface/layout/controls and static welcome content; toolbar code owns panel state rather than the entire markup
 
 ## Startup and integration boundaries
 
-1. The inline index bootstrap synchronously reads the relative version manifest, uses the manifest version with a fallback, and writes CSS/vendor script tags.
-2. State initialization reads/seeds storage. Most modules register listeners at evaluation time because control markup already exists; transpose/hand-assignment also perform deferred setup. Keep this timing in mind when moving script tags.
+1. The inline loader fetches the relative version manifest while parsing continues. It uses the embedded fallback on failure or a three-second timeout. CSS, Tone.js and OSMD can load in parallel. With the markup and prerequisites ready, dynamic classic scripts download in parallel and execute in insertion order using `async = false`.
+2. State initializes storage and modules bind their controls directly. Both DOMContentLoaded and the window load event can precede app readiness. Browser tests and diagnostic frames await `window.__PT_READY__` after navigation.
 3. Core constructs OSMD with `autoResize: false`, Tone sampler/synths, timing/visual state, and the remaining control listeners.
 4. Core boot initializes virtual keys/LEDs, applies stored preferences, requests MIDI, renders output/status, applies the mode, and starts the animation-frame LED output loop. The library reads bundled demos on demand through score-drawer refresh without seeding browser storage.
-5. User score selection goes through the existing load lifecycle. There is no automatically loaded current song at first boot.
+5. Practice UI reads up to three recent entries via the [library catalog](SCORES_AND_STORAGE.md#library-schema) last-opened index. The preloaded PDF module executes after the classic scripts. The loader then reveals the controls and resolves the readiness promise. Opening Scores reads the catalog and presents up to 50 matching scores per page. Only a user selection starts a score. Sample loading starts on demand, including when a saved live monitoring route needs piano sound at boot.
 
 Classic script declarations share a global lexical environment; not every top-level `const`/`let` is a property on `window`. Explicit `window.*` APIs coexist with global functions. Duplicate global function declarations can be replaced by later scripts: MIDI output helpers are an existing example. Script extraction/reordering therefore needs integration tests, not just independent syntax checks.
 

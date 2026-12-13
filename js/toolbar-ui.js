@@ -40,8 +40,13 @@ function syncToolbarButtonStates() {
     });
 }
 
-function showToolbarPanel(panel) {
+let toolbarReturnFocus;
+function showToolbarPanel(panel, launcher = document.activeElement) {
     if (!panel) return;
+    const openedByKeyboard = launcher?.matches(':focus-visible');
+    toolbarReturnFocus = morePopup.contains(launcher) ? panelButtonMap.get(morePopup) : launcher;
+    const review = document.getElementById('practice-review');
+    if (review?.matches(':popover-open')) review.hidePopover();
     popupPanels.forEach(other => {
         if (other !== panel) closeToolbarPanel(other, true);
     });
@@ -53,16 +58,20 @@ function showToolbarPanel(panel) {
         if (panel.classList.contains('hidden') || panel.classList.contains('is-closing')) return;
         panel.classList.add('is-open');
         syncToolbarButtonStates();
+        if (openedByKeyboard) {
+            const controls = panel.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled), summary, a[href]');
+            const first = [...controls].find(el => el.offsetWidth && (el.type !== 'radio' || el.checked));
+            first?.focus({preventScroll:true});
+        }
     });
 }
 
 function closeToolbarPanel(panel, immediate = false) {
     if (!panel || panel.classList.contains('hidden')) return;
-    if (panel === scoresPanel) closeScoreTools();
-
-    if (panel === helpOverlay && firstRunQuickStartActive) {
-        markFirstRunIntroSeen();
-        firstRunQuickStartActive = false;
+    if (panel === practicePopup) document.getElementById('practice-history').open = false;
+    if (panel === scoresPanel) {
+        closeScoreTools();
+        if (!AppState.currentScoreData) window.PracticeUI?.refreshRecent();
     }
 
     panel.classList.remove('is-open');
@@ -86,7 +95,7 @@ function closeToolbarPanel(panel, immediate = false) {
     };
 
     panel.addEventListener('transitionend', finalizeClose);
-    window.setTimeout(finalizeClose, POPUP_ANIMATION_MS + 40);
+    window.setTimeout(() => finalizeClose(), POPUP_ANIMATION_MS + 40);
 }
 
 function hideToolbarPanels(immediate = false) {
@@ -126,15 +135,23 @@ scoresPanel?.addEventListener('keydown', event => {
         menu.querySelector('summary').focus();
     }
 });
+async function openScoresPanel(launcher, demos = false) {
+    AppState.scoreLibraryView = demos ? 'scores' : 'folders';
+    if (demos) {
+        setFolderLibraryManageMode(false);
+        setScoreLibraryManageMode(false);
+        AppState.scoreLibrarySelectedFolderId = '__demos__';
+        AppState.scoreLibrarySearch = '';
+    }
+    await refreshScoresDrawer();
+    showToolbarPanel(scoresPanel, launcher);
+}
 if (btnScores && scoresPanel) {
     btnScores.addEventListener('click', async (e) => {
         e.stopPropagation();
         const shouldShow = scoresPanel.classList.contains('hidden') || !scoresPanel.classList.contains('is-open');
-        if (shouldShow) {
-            AppState.scoreLibraryView = 'folders';
-            try { await refreshScoresDrawer(); } catch (err) {}
-        }
-        toggleToolbarPanel(scoresPanel);
+        if (shouldShow) await openScoresPanel(btnScores);
+        else closeToolbarPanel(scoresPanel);
     });
 }
 
@@ -143,16 +160,26 @@ document.getElementById('btn-options').addEventListener('click', (e) => {
     toggleToolbarPanel(optionsOverlay);
 });
 
-let firstRunQuickStartActive = false;
-
+function dismissToolbarPanel(panel) {
+    closeToolbarPanel(panel);
+    if (toolbarReturnFocus?.isConnected) toolbarReturnFocus.focus({preventScroll:true});
+}
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], :popover-open, .scores-action-menu-overlay')) return;
+    const panel = popupPanels.find(item => item.classList.contains('is-open'));
+    if (panel) {
+        event.preventDefault();
+        dismissToolbarPanel(panel);
+    }
+});
 const btnHelpClose = document.getElementById('btn-help-close');
 if (btnHelpClose && helpOverlay) {
-    btnHelpClose.addEventListener('click', () => closeToolbarPanel(helpOverlay));
+    btnHelpClose.addEventListener('click', () => dismissToolbarPanel(helpOverlay));
 }
 
 const btnHelpGotIt = document.getElementById('btn-help-got-it');
 if (btnHelpGotIt && helpOverlay) {
-    btnHelpGotIt.addEventListener('click', () => closeToolbarPanel(helpOverlay));
+    btnHelpGotIt.addEventListener('click', () => dismissToolbarPanel(helpOverlay));
 }
 
 
@@ -204,7 +231,6 @@ if (btnMore && morePopup) {
 }
 
 function launchFromMore(targetPanel) {
-    closeToolbarPanel(morePopup, true);
     if (!targetPanel) return;
     showToolbarPanel(targetPanel);
 }
@@ -272,6 +298,7 @@ function isAnyToolbarPanelOpen() {
 
 document.addEventListener('click', (e) => {
     if (
+        e.target.matches('input[type=file]') ||
         e.target.closest('#scores-panel') ||
         e.target.closest('#options-overlay') ||
         fullscreenModePopup.contains(e.target) ||
@@ -318,31 +345,16 @@ function positionScoresPanel() {
 
 
 
-function showFirstRunIntro() {
-    if (!helpOverlay) return;
-    firstRunQuickStartActive = true;
-    hideToolbarPanels(true);
-    showToolbarPanel(helpOverlay);
-    const helpBody = helpOverlay.querySelector('.info-panel-body');
-    if (helpBody) helpBody.scrollTop = 0;
-}
-
-function closeFirstRunIntro() {
-    if (!helpOverlay) return;
-    closeToolbarPanel(helpOverlay);
-}
-
-function markFirstRunIntroSeen() {
-    try { appLocalStorage.setItem('pt_firstRunIntroSeen', 'true'); } catch (err) {}
-}
-
-function maybeShowFirstRunIntro() {
-    if (!helpOverlay) return false;
-    try {
-        if (appLocalStorage.getItem('pt_firstRunIntroSeen') === 'true') return false;
-    } catch (err) {}
-    showFirstRunIntro();
-    return true;
+document.getElementById('welcome-open').addEventListener('click', () => window.openScoreFilePicker());
+document.getElementById('welcome-demo').addEventListener('click', event => {
+    event.stopPropagation();
+    openScoresPanel(event.currentTarget, true);
+});
+for (const [id, panel] of [['welcome-midi', optionsOverlay], ['welcome-guide', helpOverlay]]) {
+    document.getElementById(id).addEventListener('click', event => {
+        event.stopPropagation();
+        showToolbarPanel(panel, event.currentTarget);
+    });
 }
 
 window.ToolbarUI = {
@@ -355,15 +367,6 @@ window.ToolbarUI = {
     positionScoresPanel
 };
 
-window.IntroUI = {
-    maybeShowFirstRunIntro,
-    showFirstRunIntro,
-    closeFirstRunIntro,
-    markFirstRunIntroSeen
-};
-
-
-
 // Read control state only; this summary never writes practice or routing preferences.
 function updatePracticeSummary() {
     const summary = document.getElementById('practice-summary');
@@ -371,12 +374,12 @@ function updatePracticeSummary() {
     const checked = id => document.getElementById(id)?.checked;
     const mode = checked('mode-follow') ? 'Follow' : checked('mode-wait') ? 'Wait' : 'Realtime';
     const hands = checked('practice-lh') && checked('practice-rh') ? 'Both hands' : checked('practice-lh') ? 'Left hand' : checked('practice-rh') ? 'Right hand' : 'No hands';
-    const loop = checked('check-looper') ? ` · Loop ${document.getElementById('val-loop-min').value}–${document.getElementById('val-loop-max').value}` : '';
+    const loop = checked('check-looper') ? ` · Loop ${AppState.looper.min}–${AppState.looper.max}` : '';
     summary.textContent = `${mode} · ${hands}${loop}`;
+    window.PracticeUI?.sync();
 }
 document.addEventListener('change', () => requestAnimationFrame(updatePracticeSummary));
 document.addEventListener('click', () => requestAnimationFrame(updatePracticeSummary));
-window.addEventListener('load', updatePracticeSummary);
 
 // Wrapped mobile toolbars must not cover the first menu controls.
 if (typeof ResizeObserver !== 'undefined') {

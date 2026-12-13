@@ -14,6 +14,7 @@ async function main() {
     await page.route(/^https?:/,r=>new URL(r.request().url()).origin===origin ? r.continue() : r.abort());
     await page.addInitScript(()=>localStorage.setItem('pt_firstRunIntroSeen','true'));
     await page.goto(origin);
+    await page.evaluate(() => window.__PT_READY__);
     await openPdfMenu(page);
     const response = page.waitForResponse(r=>r.url()===origin+'/desktop/audiveris' &&
       r.request().method()==='POST',{timeout:30*60*1000});
@@ -39,7 +40,7 @@ async function main() {
     assert.equal(opened.pageBreaks,5);
     assert.equal(opened.name,path.parse(pdf).name+'.mxl');
     assert(opened.measures>0);
-    await page.locator('#pdf-highlight-review').getByRole('button',{name:'Save highlights'}).click();
+    await page.locator('#pdf-highlight-review').getByRole('button',{name:'Save positions'}).click();
     await page.locator('#mode-wait').evaluate(button=>button.click());
     await page.locator('#btn-play').click();
     await page.waitForFunction(()=>AppState.isAudioBusy && AppState.expectedNotes.length>0);

@@ -8,6 +8,8 @@
 
 // Metadata is a read-only session cache; never rewrite old library titles or MXL payloads.
 const scoreSearchTitles = new Map();
+const scoresPerPage = 50;
+let scorePage = { folderId: null, query: '', index: 0 };
 let scoresDrawerRefreshGeneration = 0;
 let scoreLibraryBusy = false;
 let currentScoreStatusGeneration = 0;
@@ -82,6 +84,62 @@ function requestLibraryTitle(defaultTitle, copy) {
         dialog.addEventListener('close', () => { dialog.remove(); resolve(result); }, { once: true });
         form.append(heading, label, cancel, save); dialog.appendChild(form);
         document.body.appendChild(dialog); dialog.showModal(); input.select();
+    });
+}
+
+function chooseLibraryPdfDestination(matches, folders, incoming) {
+    return new Promise(resolve => {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'scores-save-dialog scores-pdf-destination';
+        const heading = document.createElement('h3');
+        heading.id = 'pdf-destination-heading';
+        heading.textContent = matches.length > 1 ? 'Choose a saved score' : 'Replace the saved PDF?';
+        dialog.setAttribute('aria-labelledby', heading.id);
+        const source = document.createElement('p');
+        source.textContent = `New PDF · ${incoming.fileName}`;
+        dialog.append(heading, source);
+
+        const destination = score => `${getScoreLibraryFolderLabel(score.folderId, folders)} / ${score.title}`;
+        const select = document.createElement('select');
+        if (matches.length > 1) {
+            const label = document.createElement('label');
+            label.textContent = 'Matching library entries';
+            select.add(new Option('Choose a score…', ''));
+            matches.forEach((score, index) => {
+                select.add(new Option(`${destination(score)} · ${score.pdf?.fileName || 'No PDF'}`, index));
+            });
+            label.appendChild(select);
+            dialog.appendChild(label);
+        }
+        const details = document.createElement('p');
+        details.setAttribute('role', 'status');
+        const footer = document.createElement('footer');
+        const cancel = document.createElement('button');
+        cancel.textContent = 'Cancel';
+        const copy = document.createElement('button');
+        copy.textContent = 'Save a copy';
+        const save = document.createElement('button');
+        footer.append(cancel, copy, save);
+        dialog.append(details, footer);
+        let result = null;
+        let selected;
+        function updateChoice() {
+            selected = matches.length === 1 ? matches[0] : matches[select.value];
+            save.disabled = !selected;
+            save.textContent = !selected ? 'Save PDF' : selected.pdf ? 'Replace PDF' : 'Attach PDF';
+            details.textContent = !selected ? 'Choose which entry to update or save a separate copy.'
+                : selected.pdf ? `${destination(selected)} currently uses “${selected.pdf.fileName}”. Replacing it also replaces its markings and repeat assignments.`
+                : `Attach this PDF and its markings to ${destination(selected)}.`;
+        }
+        select.onchange = updateChoice;
+        updateChoice();
+        cancel.onclick = () => dialog.close();
+        copy.onclick = () => { result = {copy: true}; dialog.close(); };
+        save.onclick = () => { result = {match: selected}; dialog.close(); };
+        dialog.addEventListener('close', () => { dialog.remove(); resolve(result); }, {once:true});
+        document.body.appendChild(dialog);
+        dialog.showModal();
+        (matches.length > 1 ? select : cancel).focus();
     });
 }
 
@@ -224,11 +282,14 @@ function ensureScoresDrawerOpen() {
     });
 }
 
-async function updateScoresActionButtonsState(scores = null) {
+async function updateScoresActionButtonsState(scores = null, force = false) {
     const generation = ++currentScoreStatusGeneration;
     const rawData = AppState.currentScoreData;
     const emptyState = document.getElementById('score-empty-state');
     if (emptyState) emptyState.hidden = rawData != null;
+    // Opening the drawer always supplies fresh records. Hidden status labels
+    // should not trigger a full library read on a score or PDF change.
+    if (!force && !scores && document.getElementById('scores-panel')?.classList?.contains('hidden')) return;
 
     const save = document.getElementById('btn-scores-save-current');
     const copy = document.getElementById('btn-scores-save-copy');
@@ -239,11 +300,14 @@ async function updateScoresActionButtonsState(scores = null) {
     if (copy) copy.disabled = scoreLibraryBusy || rawData == null;
     if (title) title.textContent = rawData == null ? 'No score loaded' : AppState.currentScoreTitle || AppState.currentScoreFileName;
     try {
-        const savedScores = scores || (rawData == null ? [] : await ScoreLibrary.getAllScores());
-        const current = savedScores.find(score => score.id === AppState.currentScoreLibraryId && ScoreLibrary.sameScoreData(score.rawData, rawData));
-        const match = current || (rawData == null ? null : await ScoreLibrary.findMatchingScore(rawData, savedScores, AppState.currentScoreOriginalBytes, AppState.currentScoreLibraryId));
+        const match = rawData == null ? null : await ScoreLibrary.matchCatalogEntry(
+            rawData, scores || await ScoreLibrary.getScoreCatalog(), AppState.currentScoreLibraryId);
         const demo = rawData == null || match ? null : (await ScoreLibrary.getDemoScores().catch(() => [])).find(item => ScoreLibrary.sameScoreData(item.rawData, rawData));
         if (generation !== currentScoreStatusGeneration || rawData !== AppState.currentScoreData) return;
+        if (scores && match && match.id === AppState.currentScoreLibraryId) {
+            const row = scores.find(score => score.id === match.id);
+            if (row) row.isLoaded = true;
+        }
         const updatePdf = match && window.CompanionPDF?.needsLibrarySave(match.id);
         if (copy) copy.hidden = !match;
         if (title && match) title.textContent = match.title;
@@ -289,6 +353,34 @@ function toggleFolderLibrarySelection(folderId) {
     if (next.has(folderId)) next.delete(folderId);
     else next.add(folderId);
     setFolderLibrarySelection(Array.from(next));
+    return next;
+}
+
+// Keep the active row mounted so keyboard focus and scroll position survive
+// multi-selection. No database read or score metadata lookup is needed here.
+function updateManagedRow(row, selected, count, emptyLabel) {
+    paintManagedSelection(row, selected);
+    const pane = row.closest('.scores-split-pane, .scores-browser-body');
+    updateSelectionActions(pane, count, emptyLabel);
+}
+
+function paintManagedSelection(row, selected) {
+    row.classList.toggle('is-selected', selected);
+    row.setAttribute('aria-pressed', String(selected));
+    row.querySelector('.scores-select-indicator').textContent = selected ? '✓' : '';
+}
+
+function updateSelectionActions(pane, count, emptyLabel) {
+    const toolbar = pane.querySelector('.scores-library-toolbar');
+    toolbar.querySelector('.scores-library-toolbar-info').textContent = count ? `${count} selected` : emptyLabel;
+    toolbar.querySelectorAll('[data-needs-selection]').forEach(button => { button.disabled = !count; });
+    const selectAll = toolbar.querySelector('[data-select-all]');
+    if (selectAll.dataset.total) {
+        const total = Number(selectAll.dataset.total);
+        selectAll.textContent = scoreSelectionLabel(count === total, total);
+    } else {
+        selectAll.textContent = pane.querySelector('.scores-manage-row-button:not(.is-selected)') ? 'Select All' : 'Deselect All';
+    }
 }
 
 function isSystemFolderOption(folderId) {
@@ -383,7 +475,7 @@ function createFoldersLibraryToolbar({ folders = [], activeFolderId = '__all__' 
         const manageBtn = document.createElement('button');
         manageBtn.type = 'button';
         manageBtn.className = 'scores-toolbar-button';
-        manageBtn.textContent = 'Manage';
+        manageBtn.textContent = 'Manage folders';
         manageBtn.disabled = realFolders.length === 0;
         manageBtn.addEventListener('click', async () => {
             setFolderLibraryManageMode(true);
@@ -400,10 +492,11 @@ function createFoldersLibraryToolbar({ folders = [], activeFolderId = '__all__' 
     const selectAllBtn = document.createElement('button');
     selectAllBtn.type = 'button';
     selectAllBtn.className = 'scores-toolbar-button';
-    const allVisibleSelected = realFolders.length > 0 && realFolders.every(folder => selectedSet.has(folder.id));
-    selectAllBtn.textContent = allVisibleSelected ? 'Deselect All' : 'Select All';
+    selectAllBtn.dataset.selectAll = '';
+    const allVisibleSelected = selection => realFolders.length > 0 && realFolders.every(folder => selection.has(folder.id));
+    selectAllBtn.textContent = allVisibleSelected(selectedSet) ? 'Deselect All' : 'Select All';
     selectAllBtn.addEventListener('click', async () => {
-        if (allVisibleSelected) {
+        if (allVisibleSelected(getFolderLibrarySelectionSet())) {
             clearFolderLibrarySelection();
         } else {
             setFolderLibrarySelection(realFolders.map(folder => folder.id));
@@ -416,6 +509,7 @@ function createFoldersLibraryToolbar({ folders = [], activeFolderId = '__all__' 
     deleteBtn.type = 'button';
     deleteBtn.className = 'scores-toolbar-button scores-toolbar-button-danger';
     deleteBtn.textContent = 'Delete';
+    deleteBtn.dataset.needsSelection = '';
     deleteBtn.disabled = selectedCount === 0;
     deleteBtn.addEventListener('click', async () => {
         const selectedIds = Array.from(getFolderLibrarySelectionSet());
@@ -423,7 +517,7 @@ function createFoldersLibraryToolbar({ folders = [], activeFolderId = '__all__' 
 
         try {
             const selectedFolders = realFolders.filter(folder => selectedIds.includes(folder.id));
-            const selectedScores = (await ScoreLibrary.getAllScores()).filter(score => selectedIds.includes(score.folderId));
+            const selectedScores = (await ScoreLibrary.getScoreCatalog()).filter(score => selectedIds.includes(score.folderId));
             const confirmed = window.confirm(
                 `Delete ${selectedFolders.length} selected folder${selectedFolders.length === 1 ? '' : 's'}? ` +
                 `Any scores inside ${selectedFolders.length === 1 ? 'it will' : 'them will'} also be deleted.`
@@ -481,9 +575,9 @@ function createFolderListRow(option, { activeFolderId = '__all__', folders = [],
         label.textContent = option.label;
         row.appendChild(label);
 
-        row.addEventListener('click', async () => {
-            toggleFolderLibrarySelection(option.value);
-            await refreshScoresDrawer();
+        row.addEventListener('click', () => {
+            const next = toggleFolderLibrarySelection(option.value);
+            updateManagedRow(row, next.has(option.value), next.size, 'Select folders to delete');
         });
 
         return row;
@@ -524,7 +618,8 @@ function createFolderListRow(option, { activeFolderId = '__all__', folders = [],
         const action = await showFolderRowActionMenu(folder);
         if (action === 'export') {
             try {
-                downloadLibraryData(JSON.stringify(await ScoreLibrary.exportBackup(folder.id), null, 2), folder.name + '.json', 'application/json');
+                const payload = await ScoreLibrary.exportBackup(folder.id, message => setLibraryStatus(message, 'error'));
+                downloadLibraryData(JSON.stringify(payload, null, 2), folder.name + '.json', 'application/json');
             } catch (error) { window.alert(error.message || 'Could not export folder.'); }
             return;
         }
@@ -543,7 +638,7 @@ function createFolderListRow(option, { activeFolderId = '__all__', folders = [],
 
         if (action === 'delete') {
             try {
-                const folderScores = (await ScoreLibrary.getAllScores()).filter(score => score.folderId === folder.id);
+                const folderScores = (await ScoreLibrary.getScoreCatalog()).filter(score => score.folderId === folder.id);
                 const confirmed = window.confirm(
                     `Delete folder "${folder.name || 'New Folder'}"? ` +
                     `${folderScores.length ? `This will also delete ${folderScores.length} score${folderScores.length === 1 ? '' : 's'} inside it.` : 'This cannot be undone.'}`
@@ -623,17 +718,23 @@ function toggleScoreLibrarySelection(scoreId) {
     if (next.has(scoreId)) next.delete(scoreId);
     else next.add(scoreId);
     setScoreLibrarySelection(Array.from(next));
+    return next;
 }
 
-function getFilteredLibraryScores(scores, activeFolderId) {
+function getFilteredLibraryScores(scores, activeFolderId, search = AppState.scoreLibrarySearch) {
+    const query = String(search || '').trim().toLowerCase();
     return (scores || []).filter(score => {
-        const query = String(AppState.scoreLibrarySearch || '').trim().toLowerCase();
-        if (![score.title, score.composer, score.fileName, scoreSearchTitles.get(score.id)?.title].join(' ').toLowerCase().includes(query)) return false;
         if (globalThis.PianoStudio && !PianoStudio.matchesFilter(score)) return false;
+        if (query && ![score.title, score.composer, score.fileName, scoreSearchTitles.get(score.id)?.title].join(' ').toLowerCase().includes(query)) return false;
         if (activeFolderId === '__all__') return !score.isDemo;
         if (activeFolderId === '__unfiled__' || activeFolderId == null) return !score.folderId;
         return score.folderId === activeFolderId;
     });
+}
+
+function scoreSelectionLabel(allSelected, total) {
+    const action = allSelected ? 'Deselect All' : 'Select All';
+    return total > scoresPerPage ? `${action} (${total.toLocaleString()})` : action;
 }
 
 function createScoresLibraryToolbar({ filteredScores = [], folders = [], activeFolderId = '__all__' } = {}) {
@@ -666,6 +767,7 @@ function createScoresLibraryToolbar({ filteredScores = [], folders = [], activeF
             setScoreLibrarySelection([]);
             clearTimeout(searchTimer);
             searchTimer = setTimeout(async () => {
+                if (!search.isConnected || !document.getElementById('scores-panel').classList.contains('is-open')) return;
                 const focused = document.activeElement === search;
                 const start = search.selectionStart, end = search.selectionEnd;
                 await refreshScoresDrawer();
@@ -677,7 +779,13 @@ function createScoresLibraryToolbar({ filteredScores = [], folders = [], activeF
             }, 120);
         });
         actions.appendChild(search);
-        if (activeFolderId === '__demos__') return toolbar;
+        if (activeFolderId === '__demos__') {
+            const tip = document.createElement('div');
+            tip.className = 'setting-note';
+            tip.textContent = 'Learning the notes? Open a demo, then choose Practice → Wait for Me.';
+            toolbar.appendChild(tip);
+            return toolbar;
+        }
         const addFilesBtn = document.createElement('button');
         addFilesBtn.type = 'button';
         addFilesBtn.className = 'scores-toolbar-button';
@@ -688,7 +796,7 @@ function createScoresLibraryToolbar({ filteredScores = [], folders = [], activeF
         const manageBtn = document.createElement('button');
         manageBtn.type = 'button';
         manageBtn.className = 'scores-toolbar-button';
-        manageBtn.textContent = 'Manage';
+        manageBtn.textContent = 'Manage scores';
         manageBtn.addEventListener('click', async () => {
             setScoreLibraryManageMode(true);
             await refreshScoresDrawer();
@@ -704,19 +812,22 @@ function createScoresLibraryToolbar({ filteredScores = [], folders = [], activeF
     const selectAllBtn = document.createElement('button');
     selectAllBtn.type = 'button';
     selectAllBtn.className = 'scores-toolbar-button';
-    const allVisibleSelected = filteredScores.length > 0 && filteredScores.every(score => selectedSet.has(score.id));
-    selectAllBtn.textContent = allVisibleSelected ? 'Deselect All' : 'Select All';
-    selectAllBtn.addEventListener('click', async () => {
-        if (allVisibleSelected) {
-            const next = getScoreLibrarySelectionSet();
+    selectAllBtn.dataset.selectAll = '';
+    selectAllBtn.dataset.total = filteredScores.length;
+    const allMatchingSelected = selection => filteredScores.length > 0 && filteredScores.every(score => selection.has(score.id));
+    selectAllBtn.textContent = scoreSelectionLabel(allMatchingSelected(selectedSet), filteredScores.length);
+    selectAllBtn.addEventListener('click', () => {
+        const next = getScoreLibrarySelectionSet();
+        const select = !allMatchingSelected(next);
+        if (!select) {
             filteredScores.forEach(score => next.delete(score.id));
-            setScoreLibrarySelection(Array.from(next));
         } else {
-            const next = getScoreLibrarySelectionSet();
             filteredScores.forEach(score => next.add(score.id));
-            setScoreLibrarySelection(Array.from(next));
         }
-        await refreshScoresDrawer();
+        setScoreLibrarySelection(Array.from(next));
+        const pane = toolbar.closest('.scores-split-pane, .scores-browser-body');
+        pane.querySelectorAll('.scores-manage-row-button').forEach(row => paintManagedSelection(row, select));
+        updateSelectionActions(pane, next.size, 'Select scores to move or delete');
     });
     actions.appendChild(selectAllBtn);
 
@@ -724,6 +835,7 @@ function createScoresLibraryToolbar({ filteredScores = [], folders = [], activeF
     moveBtn.type = 'button';
     moveBtn.className = 'scores-toolbar-button';
     moveBtn.textContent = 'Move';
+    moveBtn.dataset.needsSelection = '';
     moveBtn.disabled = selectedCount === 0;
     moveBtn.addEventListener('click', async () => {
         const selectedIds = Array.from(getScoreLibrarySelectionSet());
@@ -754,6 +866,7 @@ function createScoresLibraryToolbar({ filteredScores = [], folders = [], activeF
     deleteBtn.type = 'button';
     deleteBtn.className = 'scores-toolbar-button scores-toolbar-button-danger';
     deleteBtn.textContent = 'Delete';
+    deleteBtn.dataset.needsSelection = '';
     deleteBtn.disabled = selectedCount === 0;
     deleteBtn.addEventListener('click', async () => {
         const selectedIds = Array.from(getScoreLibrarySelectionSet());
@@ -803,7 +916,7 @@ function showScoreRowActionMenu(score) {
 }
 
 
-function createScoreRow(score, { compact = false, manageMode = false } = {}) {
+function createScoreRow(score, { compact = false, selectedSet = null } = {}) {
     const resolvedTitle = String(score.title || getScoreDisplayTitle(score.fileName || '') || 'Untitled Score').trim() || 'Untitled Score';
     const resolvedFileName = String(score.fileName || '').trim();
     const showFileNameMeta = shouldShowScoreFileName(resolvedTitle, resolvedFileName);
@@ -835,8 +948,7 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
         return content;
     };
 
-    if (manageMode && !score.isDemo) {
-        const selectedSet = getScoreLibrarySelectionSet();
+    if (selectedSet && !score.isDemo) {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = `${compact ? 'scores-item-button is-compact' : 'scores-item-button'} scores-manage-row-button`;
@@ -849,9 +961,9 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
         row.appendChild(indicator);
         row.appendChild(buildRowContent());
 
-        row.addEventListener('click', async () => {
-            toggleScoreLibrarySelection(score.id);
-            await refreshScoresDrawer();
+        row.addEventListener('click', () => {
+            const next = toggleScoreLibrarySelection(score.id);
+            updateManagedRow(row, next.has(score.id), next.size, 'Select scores to move or delete');
         });
 
         return row;
@@ -863,31 +975,13 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = compact ? 'scores-item-button is-compact' : 'scores-item-button';
-    const isLoaded = !!(AppState.currentScoreLibraryId && score.id === AppState.currentScoreLibraryId);
+    const isLoaded = !!score.isLoaded;
     if (isLoaded) {
         button.classList.add('is-loaded');
     }
     button.appendChild(buildRowContent({ includeLoadedBadge: isLoaded }));
 
-    button.addEventListener('click', () => runScoreOpen(async () => {
-        try {
-            const fullScore = score.isDemo ? score : await ScoreLibrary.getScoreById(score.id);
-            if (!fullScore) return;
-            await loadScoreIntoApp(fullScore.rawData, {
-                fileName: fullScore.fileName,
-                fileType: fullScore.fileType,
-                libraryScoreId: score.isDemo ? null : fullScore.id,
-                libraryPdf: fullScore.pdf,
-                demoId: fullScore.demoId,
-                originalBytes: fullScore.originalBytes,
-                title: fullScore.title
-            });
-            closeScoresDrawer();
-        } catch (err) {
-            console.error('Could not open library score', err);
-            setLibraryStatus('Could not open this saved score. Check the connection and try again.', 'error');
-        }
-    }));
+    button.addEventListener('click', () => openLibraryScore(score));
 
     row.appendChild(button);
     if (score.isDemo) return row;
@@ -964,6 +1058,96 @@ function createScoreRow(score, { compact = false, manageMode = false } = {}) {
     return row;
 }
 
+function openLibraryScore(score) {
+    return runScoreOpen(async () => {
+        try {
+            const fullScore = score.isDemo ? score : await ScoreLibrary.getScoreById(score.id);
+            if (!fullScore) throw new Error('That score is no longer in the library.');
+            await loadScoreIntoApp(fullScore.rawData, {
+                fileName: fullScore.fileName,
+                fileType: fullScore.fileType,
+                libraryScoreId: score.isDemo ? null : fullScore.id,
+                libraryPdf: fullScore.pdf,
+                demoId: fullScore.demoId,
+                originalBytes: fullScore.originalBytes,
+                title: fullScore.title,
+                notifyOnError: false
+            });
+            closeScoresDrawer();
+        } catch (err) {
+            console.error('Could not open library score', err);
+            const message = `Could not open this score. ${err?.message || 'Check the file and try again.'}`;
+            setLibraryStatus(message);
+            if (!document.getElementById('scores-panel')?.classList.contains('is-open')) showScoreFileHint(message);
+        }
+    });
+}
+
+// Paging changes only the score rows. Keep search, bulk actions and their full
+// result set mounted so moving between pages never reads the database again.
+function renderLibraryScores(pane, filteredScores, folders, activeFolderId, split) {
+    const list = document.createElement('div');
+    list.className = split ? 'scores-split-list' : 'scores-browser-list';
+    const total = filteredScores.length;
+    const query = AppState.scoreLibrarySearch || '';
+    if (scorePage.folderId !== activeFolderId || scorePage.query !== query) {
+        scorePage = {folderId:activeFolderId, query, index:0};
+    }
+    const toolbar = createScoresLibraryToolbar({filteredScores, folders, activeFolderId});
+    const paged = total > scoresPerPage;
+    (split && !paged ? list : pane).appendChild(toolbar);
+    function rows(index) {
+        const selectedSet = isScoreLibraryManageMode() ? getScoreLibrarySelectionSet() : null;
+        const start = index * scoresPerPage;
+        return filteredScores.slice(start, start + scoresPerPage).map(score => createScoreRow(score, {selectedSet}));
+    }
+    if (paged) {
+        const nav = document.createElement('nav');
+        nav.className = 'scores-pages';
+        nav.setAttribute('aria-label', 'Score pages');
+        const previous = document.createElement('button');
+        const next = document.createElement('button');
+        previous.type = next.type = 'button';
+        previous.className = next.className = 'scores-toolbar-button';
+        previous.textContent = 'Previous';
+        next.textContent = 'Next';
+        const range = document.createElement('select');
+        range.setAttribute('aria-label', 'Scores shown');
+        for (let start = 0; start < total; start += scoresPerPage) {
+            const end = Math.min(total, start + scoresPerPage);
+            range.add(new Option(`${start+1}–${end}`, start / scoresPerPage));
+        }
+        function show(index) {
+            const focused = document.activeElement;
+            scorePage.index = Math.max(0, Math.min(index, range.length-1));
+            range.selectedIndex = scorePage.index;
+            previous.disabled = scorePage.index === 0;
+            next.disabled = scorePage.index === range.length-1;
+            list.replaceChildren(...rows(scorePage.index));
+            list.scrollTop = 0;
+            if ((focused === previous || focused === next) && focused.disabled) range.focus({preventScroll:true});
+        }
+        previous.onclick = () => show(range.selectedIndex-1);
+        next.onclick = () => show(range.selectedIndex+1);
+        range.onchange = () => show(range.selectedIndex);
+        nav.append(previous, range, next);
+        pane.appendChild(nav);
+        show(scorePage.index);
+    } else if (total) {
+        scorePage.index = 0;
+        list.append(...rows(0));
+    } else {
+        scorePage.index = 0;
+        const empty = document.createElement('div');
+        empty.className = 'scores-folder-empty';
+        empty.textContent = query ? 'No scores match this search.' : activeFolderId === '__all__'
+            ? 'No saved scores yet. Add files to the library or save the current score.'
+            : `No scores in ${getScoreLibraryFolderLabel(activeFolderId, folders)} yet.`;
+        list.appendChild(empty);
+    }
+    pane.appendChild(list);
+}
+
 async function refreshScoresDrawer() {
     const generation = ++scoresDrawerRefreshGeneration;
     const libraryList = document.getElementById('scores-library-list');
@@ -973,7 +1157,7 @@ async function refreshScoresDrawer() {
         await ScoreLibrary.init();
         const [folders, scores] = await Promise.all([
             ScoreLibrary.getAllFolders(),
-            ScoreLibrary.getAllScores()
+            ScoreLibrary.getScoreCatalog()
         ]);
 
         await updateScoresActionButtonsState(scores);
@@ -995,7 +1179,22 @@ async function refreshScoresDrawer() {
         const activeFolderId = AppState.scoreLibrarySelectedFolderId;
 
         const displayedScores = activeFolderId === '__demos__' ? await ScoreLibrary.getDemoScores() : scores;
-        await Promise.all(displayedScores.map(cacheScoreSearchTitle));
+        // Embedded title searches need XML extraction. Ordinary browsing does not.
+        if (AppState.scoreLibrarySearch?.trim() && (isSplitView || AppState.scoreLibraryView === 'scores')) {
+            const folderScores = getFilteredLibraryScores(displayedScores, activeFolderId, '');
+            // Read uncached sources in bounded batches only for the search scope.
+            const pending = folderScores.filter(score => {
+                const cached = scoreSearchTitles.get(score.id);
+                return !cached || cached.updatedAt !== score.updatedAt;
+            });
+            for (let i = 0; i < pending.length; i += 50) {
+                if (generation !== scoresDrawerRefreshGeneration) return;
+                const batch = pending.slice(i, i + 50);
+                const records = activeFolderId === '__demos__' ? batch :
+                    await ScoreLibrary.getScoresByIds(batch.map(score => score.id));
+                await Promise.all(records.filter(Boolean).map(cacheScoreSearchTitle));
+            }
+        }
         if (generation !== scoresDrawerRefreshGeneration) return;
         libraryList.innerHTML = '';
         const getFilteredScores = () => getFilteredLibraryScores(displayedScores, activeFolderId);
@@ -1037,26 +1236,7 @@ async function refreshScoresDrawer() {
             scoresHeader.textContent = formatScorePaneSummary(activeFolderId, folders, filteredScores.length);
             scoresPane.appendChild(scoresHeader);
 
-            const scoresList = document.createElement('div');
-            scoresList.className = 'scores-split-list';
-            scoresPane.appendChild(scoresList);
-
-            scoresList.appendChild(createScoresLibraryToolbar({
-                filteredScores,
-                folders,
-                activeFolderId
-            }));
-
-            if (!filteredScores.length) {
-                const empty = document.createElement('div');
-                empty.className = 'scores-folder-empty';
-                empty.textContent = AppState.scoreLibrarySearch ? 'No scores match this search.' : activeFolderId === '__all__'
-                    ? 'No saved scores yet. Add files to the library or save the current score.'
-                    : (AppState.scoreLibrarySearch ? 'No scores match this search.' : `No scores in ${getScoreLibraryFolderLabel(activeFolderId, folders)} yet.`);
-                scoresList.appendChild(empty);
-            } else {
-                filteredScores.forEach(score => scoresList.appendChild(createScoreRow(score, { manageMode: isScoreLibraryManageMode() })));
-            }
+            renderLibraryScores(scoresPane, filteredScores, folders, activeFolderId, true);
             return;
         }
 
@@ -1109,31 +1289,13 @@ async function refreshScoresDrawer() {
 
         const title = document.createElement('div');
         title.className = 'scores-browser-title';
-        title.textContent = getScoreLibraryFolderLabel(activeFolderId, folders);
+        const filteredScores = getFilteredScores();
+        title.textContent = filteredScores.length > scoresPerPage
+            ? formatScorePaneSummary(activeFolderId, folders, filteredScores.length)
+            : getScoreLibraryFolderLabel(activeFolderId, folders);
         browserHeader.appendChild(title);
 
-        const filteredScores = getFilteredScores();
-
-        browserBody.appendChild(createScoresLibraryToolbar({
-            filteredScores,
-            folders,
-            activeFolderId
-        }));
-
-        const scoresList = document.createElement('div');
-        scoresList.className = 'scores-browser-list';
-        browserBody.appendChild(scoresList);
-
-        if (!filteredScores.length) {
-            const empty = document.createElement('div');
-            empty.className = 'scores-folder-empty';
-            empty.textContent = AppState.scoreLibrarySearch ? 'No scores match this search.' : activeFolderId === '__all__'
-                ? 'No saved scores yet. Add files to the library or save the current score.'
-                : `No scores in ${getScoreLibraryFolderLabel(activeFolderId, folders)} yet.`;
-            scoresList.appendChild(empty);
-        } else {
-            filteredScores.forEach(score => scoresList.appendChild(createScoreRow(score, { manageMode: isScoreLibraryManageMode() })));
-        }
+        renderLibraryScores(browserBody, filteredScores, folders, activeFolderId, false);
     } catch (err) {
         console.error('Could not refresh scores drawer', err);
         if (generation !== scoresDrawerRefreshGeneration) return;
@@ -1152,7 +1314,7 @@ async function refreshScoresDrawer() {
         } catch (_) {
             message.textContent += ' Demo files could not be loaded; Open File remains available.';
         }
-        await updateScoresActionButtonsState();
+        await updateScoresActionButtonsState(null, true);
     }
 }
 
@@ -1197,10 +1359,17 @@ async function saveCurrentScoreToLibrary({ copy = false } = {}) {
         fileType: AppState.currentScoreFileType, title: AppState.currentScoreTitle,
         preferredId:AppState.currentScoreLibraryId, attachment:window.CompanionPDF?.attachment() };
     await runLibraryOperation(async () => {
-        const scores = await ScoreLibrary.getAllScores();
-        const match = scores.find(s => s.id === source.preferredId && ScoreLibrary.sameScoreData(source.rawData,s.rawData)) ||
-            await ScoreLibrary.findMatchingScore(source.rawData, scores, source.originalBytes, source.preferredId);
+        const { matches, revision } = await ScoreLibrary.saveCandidates(source);
+        const preferred = matches.find(s => s.id === source.preferredId);
+        let match = preferred || matches[0];
         if (match && !copy && !source.attachment) { setLibraryStatus(`Already saved as ${match.title}. Use Save a copy for another entry.`); return; }
+        if (match && !copy && (match.pdf || (!preferred && matches.length > 1))) {
+            const choice = await chooseLibraryPdfDestination(preferred ? [preferred] : matches,
+                await ScoreLibrary.getAllFolders(), source.attachment.pdf);
+            if (!choice) return;
+            if (choice.copy) copy = true;
+            else match = choice.match;
+        }
         const defaultTitle = match?.title || source.title || getScoreDisplayTitle(source.fileName || 'Untitled Score');
         const updating = match && !copy;
         const title = updating ? match.title : await requestLibraryTitle(copy ? `${defaultTitle} (copy)` : defaultTitle, copy);
@@ -1210,7 +1379,7 @@ async function saveCurrentScoreToLibrary({ copy = false } = {}) {
         const saved = await ScoreLibrary.saveScore({ title, folderId: selectedFolderId,
             fileName: source.fileName || `${title}.xml`,
             fileType: source.fileType || getScoreFileTypeFromName(source.fileName || ''),
-            rawData: source.rawData, originalBytes: source.originalBytes, lastOpenedAt: Date.now(), attachment:source.attachment, reuseMatching:!copy, preferredId:match?.id });
+            rawData: source.rawData, originalBytes: source.originalBytes, lastOpenedAt: Date.now(), attachment:source.attachment, reuseMatching:!copy, expectedMatch:match, revision });
         if (AppState.currentScoreData === source.rawData && AppState.currentScoreLibraryId === source.preferredId) {
             AppState.currentScoreLibraryId = saved.id;
             AppState.currentScoreTitle = saved.title;
@@ -1244,7 +1413,10 @@ async function createLibraryFolder() {
 
 async function exportScoreLibraryBackup() {
     try {
-        const payload = await ScoreLibrary.exportBackup();
+        if (await window.CompanionPDF?.hasUnsavedPdf() && !window.confirm(
+            'This backup will omit unsaved PDF changes. Cancel and choose Save to Library to include them. Back up saved items only?'
+        )) return;
+        const payload = await ScoreLibrary.exportBackup(null, message => setLibraryStatus(message, 'error'));
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -1296,6 +1468,7 @@ function previewLibraryMerge(prepared) {
             confirm.disabled = false;
             summary.textContent = `Scores to add: ${plan.added} · Already represented: ${plan.skipped} · Possible duplicates: ${plan.uncertain}. Folders reused: ${plan.foldersReused} · New folders: ${plan.foldersAdded}.`;
             if (plan.pdfsAdded) summary.textContent += ` PDF attachments to restore: ${plan.pdfsAdded}.`;
+            if (prepared.practice) summary.textContent += ' ' + PracticeTransfer.merge(prepared.practice);
             rows.replaceChildren();
             for (const row of plan.folderRows) {
                 if (row.suggestion) addChoice(`merge-folder-${row.incoming.id}`, `Folder: ${row.incoming.name}`, [['reuse', `Use existing folder: ${row.suggestion.name}`], ['separate', 'Keep as a separate folder']], choices.folders[row.incoming.id] || 'reuse', value => { choices.folders[row.incoming.id] = value; choices.scores = Object.create(null); });
@@ -1330,7 +1503,7 @@ async function importScoreLibraryBackupFile(file) {
         setFolderLibraryManageMode(false);
         AppState.scoreLibraryView = 'folders';
         await refreshScoresDrawer();
-        setLibraryStatus(`Backup merged: ${result.added} scores added, ${result.skipped} already represented; ${result.foldersAdded} new folders, ${result.foldersReused} reused. Existing scores kept.`);
+        setLibraryStatus(`Backup merged: ${result.added} scores added, ${result.skipped} already represented. ${result.foldersAdded} new folders, ${result.foldersReused} reused. Existing scores kept. ${result.practice || ''}`);
     });
     if (document.activeElement === document.body) document.getElementById('scores-library-tools')?.focus();
 }
@@ -1417,15 +1590,12 @@ function initScoresDrawerShell() {
     }
     positionScoresPanel();
     window.addEventListener('resize', positionScoresPanel);
-    refreshScoresDrawer();
-
-    let scoresLayoutResizeRaf = null;
+    let splitLayout = window.innerWidth >= 900;
     const handleScoresLayoutResize = () => {
-        if (scoresLayoutResizeRaf) cancelAnimationFrame(scoresLayoutResizeRaf);
-        scoresLayoutResizeRaf = requestAnimationFrame(() => {
-            scoresLayoutResizeRaf = null;
-            refreshScoresDrawer();
-        });
+        const split = window.innerWidth >= 900;
+        if (split === splitLayout) return;
+        splitLayout = split;
+        if (panel?.classList.contains('is-open')) refreshScoresDrawer();
     };
     window.addEventListener('resize', handleScoresLayoutResize);
 }
@@ -1437,6 +1607,7 @@ syncToolbarButtonStates();
 
 
 window.ScoresUI = {
+    openScore: openLibraryScore,
     promptForLibraryFolderChoice,
     refreshScoresDrawer,
     importFilesToLibrary,

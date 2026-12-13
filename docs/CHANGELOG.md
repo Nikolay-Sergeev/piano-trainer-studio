@@ -1,5 +1,83 @@
 # Change history and future update records
 
+## 2026-12-13 — Practice review and library sync on the LAN
+
+The `1.61-lan.11` build incorporates upstream through `83032a7`. Review measures after a MIDI attempt, try a temporary loop and keep or discard it. Library backups now include saved loops and this browser’s recent MIDI attempts. [Server storage](SERVER_STORAGE.md) explains how these differ from Progress.
+
+## December 13, 2026 — PDF beat placement and fullscreen
+
+The [horizontal beat guide](COMPANION_PDF.md#beat-guide-trial-and-guitar-trainer-handoff) can use printed MusicXML positions without Audiveris. The fullscreen button keeps its touch area with a transparent background and a dimmer icon while idle.
+
+## December 13, 2026 — Review automatic measure corrections
+
+[Find boxes in score](COMPANION_PDF.md#correct-the-printed-boxes) uses matching MusicXML widths to propose joins and splits. Review the green marks, compare the original scan and save the displayed draft with **Use score boxes**. [Regression results](DEVELOPMENT.md#automatic-measure-boxes)
+
+## December 13, 2026 — Locate PDF scan errors
+
+When the MusicXML includes matching print layout, [Show issue](COMPANION_PDF.md#correct-the-printed-boxes) jumps to the first likely extra or missing divider. The orange guide updates as you correct the draft. [Regression results](DEVELOPMENT.md#automatic-measure-boxes)
+
+## December 13, 2026 — Automatic PDF measure boxes
+
+[Find boxes in score](COMPANION_PDF.md#correct-the-printed-boxes) better distinguishes barlines from aligned notes, opening repeats and trailing key changes. It can pair staves when the left brace is missing. [Regression results](DEVELOPMENT.md#automatic-measure-boxes)
+
+## December 12, 2026 — PDF beat line and note cursor
+
+The [horizontal beat guide](COMPANION_PDF.md#beat-guide-trial-and-guitar-trainer-handoff) can adjust uneven spacing from the digital score and five-line notation. A separate optional note cursor dialog collects Audiveris setup, import, scan reuse, edits and clearing. Desktop Chrome checks cover the reader and cursor workflow. Physical piano and tablet testing remain open.
+
+## December 12, 2026 — Review past attempts and transfer practice data
+
+[Review loops](UI_CONTROLS.md#practice-history) in results and new history entries are temporary until explicitly saved. Return restores the previous range and switch. [Full library backups](SCORES_AND_STORAGE.md#practice-data-in-library-transfers) include practice summaries and saved loops. Folder exports carry only their scores’ saved loops alongside the music and PDFs.
+
+## December 12, 2026 — Set a loop from practice results
+
+Choose a [suggested measure or range](UI_CONTROLS.md#menu-organization-and-status) to cue it for practice. Playback waits for **Play**.
+
+## December 12, 2026 — Practice history and measure suggestions
+
+Practice results separate wrong and missed notes, suggest measures to review and link to [Practice history](UI_CONTROLS.md#practice-history). The last 50 completed MIDI attempts stay in the browser, including individual loop passes in all three modes.
+
+## December 12, 2026 — Keep tempo visible while looping
+
+The practice status keeps hands and BPM visible while playing and paused. Tempo has a shorter label. Loop shows its measure range when enabled, with a compact ↻ in the status when Loop moves into More. [Toolbar details](UI_CONTROLS.md#menu-organization-and-status)
+
+## December 12, 2026 — Welcome screen and practice safeguards
+
+Recent shortcuts adapt to the space above the keys. Settings shows MIDI input status, and thin rounded outlines separate the score, PDF and keyboard. Failed score loads and engraving errors preserve practice. Library backups warn about unsaved PDF changes. Loop sliders apply on release, and a metadata catalog speeds up browsing. [Validation and remaining device checks](DEVELOPMENT.md#welcome-replacement-and-catalog-checks)
+
+## December 12, 2026 — Fullscreen practice on iPad and MIDIWeb
+
+iPad, iPhone and MIDIWeb use the app's fullscreen view, with extra room above the toolbar in MIDIWeb. Fullscreen Auto Scroll reveals engraved section headings when they fit above the staves. Companion PDF View options stay in place when tapped or hovered. Thanks to Nikolay Sergeev for these improvements. [Browser checks](DEVELOPMENT.md#fork-contribution-checks)
+
+## December 12, 2026 — Remember each score's loop
+
+Reopening a score restores its Loop switch and measure range. Turn Loop off to keep the range without repeating it. Settings backups include saved loops. Thanks to Nikolay Sergeev for the original implementation. [Original contribution](https://github.com/Nikolay-Sergeev/piano-trainer-studio/commit/a205782)
+
+## December 12, 2026 — Opening grand-staff clefs
+
+Plain MusicXML with numbered opening clefs in separate attribute blocks now displays the clefs on their intended staves. The original source stays available for the library, hand assignments and transpose. Thanks to Nikolay Sergeev for the fix and regression test. [Original contribution](https://github.com/Nikolay-Sergeev/piano-trainer-studio/commit/8f11f15)
+
+## December 12, 2026 — Faster startup and large libraries
+
+The app loads scripts in parallel while preserving their order. Playing a virtual key on the start screen can use one piano sample. Opening a score reuses that recording. Large score lists show 50 matches per page, with search and selection across pages.
+
+Tempo shows the current BPM. In short landscape windows, **Hide keys** makes more room for music. The split divider shows the new pane sizes before Auto-fit redraws the score. Long scores can still briefly interrupt playback. [Measurements and checks](DEVELOPMENT.md#startup-and-large-library-checks)
+
+## December 12, 2026 — Practice controls, score protection and startup
+
+Open a file, demo or recent score directly from the start screen. Review results and retry a score or loop from the toolbar. Large virtual keys, improved keyboard navigation and MIDI setup messages are available. Typed loop limits commit once, and pausing on a loop's last chord preserves the notes already credited.
+
+Saving a PDF can prompt for the exact library copy and confirms replacement. Transpose Reset returns to the original MXL, assignments, library entry and companion PDF. The closed Scores drawer skips full reads on resize. Piano sounds load on demand. Touch and MIDI notes track releases separately and guidance clears on pause.
+
+[Checks and measurements](DEVELOPMENT.md#practice-and-library-audit-checks) · [Device checks still needed](TODO.md#acceptance-of-implemented-changes)
+
+## December 12, 2026 — Advance after accepting a PDF suggestion
+
+With **Auto-advance on click** enabled, **Use suggestion** selects the next missing position. Enable **Show suggestions automatically** to preview the next candidate when available. The last correction stays selected. [PDF review](COMPANION_PDF.md#optional-audiveris-highlights)
+
+## December 12, 2026 — Save partial PDF highlights without losing your place
+
+The editor flags overlapping or crossed positions as you place them. Save, Cancel and warnings stay visible while you scroll. Reimporting preserves corrections and leaves conflicting automatic positions blank. Short staff previews show more of the notes above and below the staff. [PDF review](COMPANION_PDF.md#optional-audiveris-highlights)
+
 ## 2026-12-12 — PDF practice on the LAN
 
 The `1.61-lan.10` build merges upstream through `79aad91`. The [signed-in library](SERVER_STORAGE.md) keeps reviewed note positions and suggestions when you clear measure boxes. The View menu stays still at the edge of a touch target. PDF conversion requires the desktop launcher and Audiveris.

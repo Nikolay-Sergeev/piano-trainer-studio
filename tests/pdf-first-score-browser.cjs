@@ -17,6 +17,7 @@ async function main() {
       localStorage.setItem('pt_fullscreenOnPlay','false');
     });
     await page.goto(origin);
+    await page.evaluate(() => window.__PT_READY__);
     await page.locator('#btn-scores').click();
     assert(await page.locator('#pdf-attach').isDisabled());
     const button = page.getByRole('button',{name:'Open File',exact:true});
@@ -58,7 +59,7 @@ async function main() {
     await field('save').waitFor();
     const firstBar = await field('bar').inputValue();
     await field('clear').click();
-    await highlights.getByRole('button',{name:'Save highlights'}).click();
+    await highlights.getByRole('button',{name:'Save positions'}).click();
     assert.equal(await page.evaluate(()=>Object.keys(CompanionPDF.attachment().pdf.boxes).length),25);
     await page.setViewportSize({width:1280,height:820});
     await page.locator('#mode-wait').evaluate(r => r.click());
@@ -75,6 +76,7 @@ async function main() {
     await page.locator('dialog[open]').getByRole('button',{name:'Unfiled',exact:true}).click();
     await page.waitForFunction(() => document.querySelector('#scores-status').textContent.startsWith('Saved '));
     await page.reload();
+    await page.evaluate(() => window.__PT_READY__);
     await page.locator('#btn-scores').click();
     await page.locator('.scores-item-button').filter({hasText:'Practice from print'}).click();
     await page.waitForFunction(() => !!window.CompanionPDF?.attachment());
@@ -88,7 +90,8 @@ async function main() {
     await page.locator('#pdf-toggle').click();
     await page.locator('[data-view="notation"]').click();
     await openPdfMenu(page);
-    await page.getByRole('button',{name:'Edit saved note positions…'}).click();
+    await page.getByRole('button',{name:'Edit note positions…'}).click();
+    await page.locator('#pdf-edit-positions').click();
     assert(!(await field('missing').isDisabled()));
     await field('missing').click();
     await field('bar').selectOption(firstBar);
@@ -98,6 +101,7 @@ async function main() {
     await field('picture').click({position:{x:4,y:5}});
     await field('save').click();
     await page.reload();
+    await page.evaluate(() => window.__PT_READY__);
     await page.locator('#btn-scores').click();
     await page.locator('.scores-item-button').filter({hasText:'Practice from print'}).click();
     await page.waitForFunction(()=>!!window.CompanionPDF?.attachment());
@@ -106,8 +110,9 @@ async function main() {
     await openPdfMenu(page);
     page.once('dialog',d=>d.accept());
     await page.locator('#pdf-forget').click();
-    await page.getByRole('button',{name:'Use existing Audiveris scan'}).click();
-    await highlights.getByRole('button',{name:'Save highlights'}).waitFor();
+    await require('./pdf-menu.cjs').openCursorSetup(page);
+    await page.getByRole('button',{name:'Use existing scan'}).click();
+    await highlights.getByRole('button',{name:'Save positions'}).waitFor();
     await highlights.getByRole('button',{name:'Cancel'}).click();
     assert.deepEqual(await snapshot(),before);
     assert.equal(submissions,0);

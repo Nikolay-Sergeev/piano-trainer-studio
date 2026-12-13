@@ -25,6 +25,18 @@ window.HandAssignment = (() => {
         return null;
     }
 
+    function validScoreXml(xml, doc) {
+        return typeof xml === 'string' && !!xml.trim() && !doc.querySelector('parsererror')
+            && ['score-partwise', 'score-timewise'].includes(doc.documentElement?.localName);
+    }
+
+    // Derive transfer identities without touching the loaded sheet or its assignments.
+    async function sourceIdentity(score) {
+        const xml = await getCanonicalMusicXmlForTranspose(score.rawData, score);
+        const doc = xml && new DOMParser().parseFromString(xml, 'application/xml');
+        return assignmentStorageKey(validScoreXml(xml, doc) ? xml : null, score.rawData);
+    }
+
     async function initialize(xml, rawSource = null) {
         state = null;
         storageKey = null;
@@ -33,8 +45,7 @@ window.HandAssignment = (() => {
         voices = [];
         noteVoices = new WeakMap();
         const doc = new DOMParser().parseFromString(xml || '', 'application/xml');
-        const hasXml = typeof xml === 'string' && !!xml.trim() && !doc.querySelector('parsererror')
-            && ['score-partwise', 'score-timewise'].includes(doc.documentElement?.localName);
+        const hasXml = validScoreXml(xml, doc);
         const parts = Array.from(doc.querySelectorAll('score-partwise > part'));
         const instruments = osmd.Sheet.Instruments || [];
         const partMetadata = [];
@@ -237,7 +248,8 @@ window.HandAssignment = (() => {
         el('assignment-storage').textContent = storageWarning;
         el('assignment-storage').hidden = !storageWarning;
     }
-    document.addEventListener('DOMContentLoaded', () => {
+    // The ordered loader runs after the control markup is present.
+    if (el('assignment-mode')) {
         el('assignment-mode').addEventListener('change', event => { if (state) { state.mode = event.target.value; saveAndRefresh(); } });
         el('assignment-advanced').addEventListener('click', event => {
             const expanded = event.target.getAttribute('aria-expanded') !== 'true';
@@ -248,9 +260,9 @@ window.HandAssignment = (() => {
         el('play-accompaniment').addEventListener('change', event => { state.playAccompaniment = event.target.checked; saveAndRefresh(); });
         ['enable-other', 'enable-midiout-other'].forEach(id => el(id)?.addEventListener('change', render));
         render();
-    });
+    }
     return { deactivate: () => { state = null; }, initialize, roleForStaff, roleForNote, setCompact, ready: () => !!state,
-        scoreIdentity: () => storageKey,
+        scoreIdentity: () => storageKey, sourceIdentity,
         playAccompaniment: () => state?.playAccompaniment !== false,
         snapshot: () => JSON.parse(JSON.stringify({ state, voices, staffInfo })) };
 })();

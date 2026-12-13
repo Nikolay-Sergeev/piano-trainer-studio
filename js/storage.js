@@ -79,3 +79,4 @@ function createPreferenceStorage(getStorage, label) {
 const appLocalStorage = createPreferenceStorage(() => window.PianoAPI?.state || window.localStorage, 'Preference storage');
 const appSessionStorage = createPreferenceStorage(() => window.sessionStorage, 'Session storage');
 const appPracticeQueueStorage = createPreferenceStorage(() => window.localStorage, 'Practice queue storage');
+const appHistoryStorage = createPreferenceStorage(() => window.localStorage, 'Practice history storage');

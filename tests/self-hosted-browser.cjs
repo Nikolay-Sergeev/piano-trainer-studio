@@ -100,6 +100,34 @@ const version = require('../version.json').version;
         await page.locator('#btn-loop-min-increase').click();
         await loopSaved;
 
+        await page.waitForFunction(() => !activeScoreLoads);
+        const transfer = await page.evaluate(async id => {
+            const [source] = await ScoreLibrary.getScoresByIds([id]);
+            const candidates = await ScoreLibrary.saveCandidates(source);
+            const recent = await ScoreLibrary.getRecentScores(1);
+            const key = scoreLoopStorageKey;
+            if (!setReviewLoop(1, 1)) throw new Error('Review loop unavailable');
+            PianoPractice.remember();
+            await PianoAPI.flushPreferences();
+            const prefs = await PianoAPI.request('preferences');
+            const backup = await ScoreLibrary.exportBackup();
+            const loop = backup.practice.loops.find(item => item.scoreId === id);
+            document.getElementById('return-review-loop').click();
+            appLocalStorage.removeItem(key);
+            await PianoAPI.flushPreferences();
+            const imported = await ScoreLibrary.importBackup(backup);
+            const restored = await PianoAPI.request('preferences');
+            return { recent: recent[0]?.id, matching: candidates.matches.some(item => item.id === id),
+                resume: prefs.continuePractice.measureFrom, loop, summary: imported.practice,
+                restored: JSON.parse(restored[key]) };
+        }, entry.id);
+        assert.equal(transfer.recent, entry.id);
+        assert(transfer.matching);
+        assert.equal(transfer.resume, 2);
+        assert.equal(transfer.loop.min, 2);
+        assert.match(transfer.summary, /Saved loops added: 1/);
+        assert.deepEqual(transfer.restored, {enabled: true, min: 2, max: 2});
+
         const pdfData = readFileSync(path.join(__dirname, 'fixtures', 'wide-measure.pdf')).toString('base64');
         const marker = { page: 1, x: .1, y: .2, w: .6, h: .1,
             highlights: { source: 1, enabled: true, points: [{ t: 0, x: null, candidates: [.3] }] } };

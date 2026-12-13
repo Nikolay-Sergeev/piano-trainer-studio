@@ -8,6 +8,12 @@ SQLite holds users, sessions, folders, score metadata, score preferences and pra
 
 Score uploads allow 12 MiB and PDF attachments allow 20 MiB. Atomic library merges have a 56 MiB JSON limit. For a larger migration, export and import existing folders individually. XML is parsed without external DTD resolution. Internal DTD subsets are rejected. MXL entry paths, entry count and expansion are bounded. Source metadata is presented as text. Timing accuracy is intentionally omitted from the first scoring version. Note accuracy separates wrong key presses from missed required notes. The progress dashboard treats a completed attempt with at least 90% note accuracy as a successful tempo.
 
+## Practice review and Progress
+
+**Progress** uses the server’s practice records, including interrupted sessions. **Practice history** keeps the last 50 completed MIDI attempts for the signed-in account in this browser. Clearing that list leaves Progress intact. A full library export includes the review list and saved loops. A folder export includes just the relevant loops. Importing practice data leaves existing loops in place and does not add attempts to Progress.
+
+A suggested loop is temporary. **Save this loop** changes the saved range. **Return to previous loop** restores the prior switch and range. While trying a suggestion, Resume and backups keep the saved range.
+
 ## Move an existing browser library
 
 1. On the old origin, open Scores and choose **Backup Library**. Export Settings separately for user preferences and hand/voice assignments.

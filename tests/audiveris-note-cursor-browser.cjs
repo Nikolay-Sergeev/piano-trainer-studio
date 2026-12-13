@@ -15,9 +15,11 @@ async function main() {
       {desktop:true,installed:true,pageResolution:true} : {movements:[{name:'score.mxl',data}]}}));
     await page.addInitScript(()=>localStorage.setItem('pt_firstRunIntroSeen','true'));
     await page.goto(origin);
+    await page.evaluate(() => window.__PT_READY__);
     await page.locator('#file-input').setInputFiles(score);
     await page.waitForFunction(()=>!document.querySelector('#pdf-attach').disabled);
     await page.locator('#pdf-file').setInputFiles(pdf);
+    await require('./pdf-menu.cjs').openCursorSetup(page);
     await page.locator('#pdf-analyze').click();
     const review = page.locator('#pdf-highlight-review');
     await Promise.race([
@@ -26,7 +28,7 @@ async function main() {
         throw Error(await page.locator('#pdf-analysis [role="status"]').innerText());
       })
     ]);
-    await review.getByRole('button',{name:'Save highlights'}).click();
+    await review.getByRole('button',{name:'Save positions'}).click();
     const boxes = await page.evaluate(()=>CompanionPDF.attachment().pdf.boxes);
     assert.equal(new Set(Object.values(boxes).map(b=>b.page)).size,6);
     await page.locator('#mode-wait').evaluate(r=>r.click());
@@ -64,6 +66,7 @@ async function main() {
     await page.locator('dialog[open]').getByRole('button',{name:'Unfiled',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#scores-status').textContent.startsWith('Saved '));
     await page.reload();
+    await page.evaluate(() => window.__PT_READY__);
     await page.locator('#btn-scores').click();
     await page.locator('.scores-item-button').filter({hasText:'Arirang cursor check'}).click();
     await page.locator('#pdf-view').waitFor();

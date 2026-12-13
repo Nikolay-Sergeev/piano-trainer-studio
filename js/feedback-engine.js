@@ -54,9 +54,17 @@ function refreshExpectedNoteAnchors() {
 
 function renderScoreAndRefreshGeometry(afterLayout) {
     if (!osmd || !osmd.IsReadyToRender || !osmd.IsReadyToRender()) return;
+    refreshRenderedGeometry(engraveScore(), afterLayout);
+}
+
+function engraveScore() {
     const width = document.getElementById('osmd-container')?.offsetWidth;
     if (osmd.EngravingRules.NewSystemAtXMLNewSystemAttribute) renderAuthoredSystems(width);
     else osmd.render();
+    return width;
+}
+
+function refreshRenderedGeometry(width, afterLayout) {
     reuseCursorImage(osmd.cursor);
     lastRenderedScoreWidth = width;
     GeometryEngine.invalidate();
@@ -1360,6 +1368,7 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
         drawExpectedNoteFeedback(expected, true, currentMeasureIdx);
         AppState.score.correct++;
         globalThis.PianoPractice?.grade(1, 0, 0);
+        globalThis.PracticeHistory?.input(reservation.inputSource);
         consumedReservationMidis.push(expected.midi);
     });
 
@@ -1439,6 +1448,8 @@ function creditQueuedRealtimeAttack(midi, eventTime) {
     AppState.score.wrong--;
     AppState.score.correct++;
     globalThis.PianoPractice?.grade(1, 0, -1);
+    globalThis.PracticeHistory?.misses(group.measureIndex, -1);
+    globalThis.PracticeHistory?.input('midi');
     for (const marker of target.missedMarkers || []) {
         const index = AppState.releasedIncorrectFeedback.lastIndexOf(marker);
         if (index >= 0) {
@@ -1478,11 +1489,13 @@ function processMissedNotes() {
 
     if (realtime) {
         AppState.previousRealtimeGroup = missedCount ? {
-            start: context.inputStart, end: closedAt, notes: AppState.expectedNotes, refreshPdf
+            start: context.inputStart, end: closedAt, notes: AppState.expectedNotes, refreshPdf,
+            measureIndex: context.measureIndex
         } : null;
     }
     if (missedCount > 0) {
         globalThis.PianoPractice?.grade(0, 0, missedCount);
+        globalThis.PracticeHistory?.misses(context?.measureIndex, missedCount);
         updateScoreDisplay();
     }
 }

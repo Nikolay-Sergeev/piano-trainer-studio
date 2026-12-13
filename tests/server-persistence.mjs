@@ -104,6 +104,9 @@ test('account isolation, exact score and PDF bytes, atomic changes, attempt retr
         await status(await app.request(`/api/v1/pdfs/${pdf.hash}`, { cookie: second }), 404);
         const catalog = await (await call('library', 'GET')).json();
         await status(await call(scorePath, 'PATCH', { favorite: true, difficulty: 'Beginner' }), 200);
+        await status(await call('scores', 'POST', { ...scoreRequest, id: score.id, revision: catalog.revision,
+            pdf, pdfData: pdfFile.toString('base64') }), 409);
+        assert.deepEqual((await (await call(scorePath, 'GET')).json()).pdf, saved.pdf);
         await status(await call('library/batch', 'POST', { revision: catalog.revision, deleteScores: [score.id] }), 409);
         await status(await call('library/batch', 'POST', { folders: [{ id: 'temporary', name: 'Rollback' }], scores: [{ ...scoreRequest, folderId: 'missing' }] }), 404);
         assert(!(await (await call('folders', 'GET')).json()).some(item => item.id === 'temporary'));

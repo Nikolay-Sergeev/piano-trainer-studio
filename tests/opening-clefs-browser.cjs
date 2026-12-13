@@ -37,11 +37,12 @@ async function main() {
             localStorage.setItem('pt_firstRunIntroSeen', 'true');
         });
         await page.goto(origin);
+        await page.evaluate(() => window.__PT_READY__);
         const filename = 'split-opening-clefs.musicxml';
         await page.locator('#file-input').setInputFiles({
             name: filename, mimeType: 'application/xml', buffer: Buffer.from(xml)
         });
-        await page.waitForFunction(name => AppState.currentScoreFileName === name, filename);
+        await page.waitForFunction(name => !activeScoreLoads && AppState.currentScoreFileName === name, filename);
         const result = await page.evaluate(() => {
             const clefAtStart = (measure, staff) => {
                 const timestamp = osmd.Sheet.SourceMeasures[measure].AbsoluteTimestamp.RealValue;

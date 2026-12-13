@@ -17,6 +17,7 @@ async function main() {
       localStorage.setItem('pt_fullscreenOnPlay','false');
     });
     await p.goto(origin);
+    await p.evaluate(() => window.__PT_READY__);
     return p;
   }
   try {
@@ -35,6 +36,7 @@ async function main() {
       // Queue a read after any pending autosave before reloading the IndexedDB client.
       await p.evaluate(() => ScoreLibrary.getScoreById(AppState.currentScoreLibraryId));
       await p.reload();
+      await p.evaluate(() => window.__PT_READY__);
       await p.locator('#btn-scores').click();
       await p.locator('.scores-item-button').filter({has:p.getByText(name,{exact:true})}).click();
       await p.waitForFunction(()=>!!window.CompanionPDF?.attachment());
@@ -46,6 +48,7 @@ async function main() {
     async function clear(kind, accept=true) {
       await menu();
       p.once('dialog',d=>accept?d.accept():d.dismiss());
+      if (kind==='notes') await p.locator('#pdf-resume-positions').click();
       await p.locator('#pdf-clear-'+kind).click();
     }
     async function play() {
@@ -58,7 +61,7 @@ async function main() {
     await open(title);
     const initial = await snapshot();
     const field = name=>p.locator('#pdf-highlight-review [data-field="'+name+'"]');
-    const edit = async () => { await menu(); await p.locator('#pdf-resume-positions').click(); };
+    const edit = async () => { await menu(); await p.locator('#pdf-resume-positions').click(); await p.locator('#pdf-edit-positions').click(); };
     const multiAttack = Object.entries(initial.boxes).find(([,b])=>b.highlights?.points.length>=2);
     if (multiAttack) {
       const [number] = multiAttack;
@@ -160,9 +163,19 @@ async function main() {
       await field('slider').press('ArrowRight');
       assert.equal(await field('bar').inputValue(),'1','adjusting a missing point with the slider preserves selection');
       await field('clear').click();
+      await field('auto-next-missing').uncheck();
       await field('suggest').click();
       await field('accept').click();
-      assert.equal(await field('bar').inputValue(),'1','accepting a suggestion preserves selection');
+      assert.equal(await field('bar').inputValue(),'1','accepting stays put when auto-advance is off');
+      await field('clear').click();
+      await field('auto-next-missing').check();
+      await field('suggest').click();
+      await field('accept').click();
+      assert.equal(await field('bar').inputValue(),'2','accepting advances across measures with manual previews');
+      assert.equal(await autoSuggest.isChecked(),false);
+      assert(await field('accept').isHidden());
+      await expectPitches(['D4']);
+      await field('previous-bar').click();
       await field('clear').click();
       await field('picture').click();
       assert.equal(await field('bar').inputValue(),'2','placing the missing point advances to the next measure');
@@ -213,8 +226,12 @@ async function main() {
       await field('picture').click();
       assert.equal(await field('bar').inputValue(),'1','wraps to an earlier gap');
       assert.equal(await preview.evaluate(line=>line.style.left),'40%','auto-advance previews the next gap');
-      await field('picture').click();
+      await field('accept').click();
+      assert.equal(await field('bar').inputValue(),'1','accepting the final gap stays on the last correction');
+      assert(await field('missing').isDisabled());
+      assert(await field('accept').isHidden());
       assert(await preview.isHidden());
+      await field('picture').click();
       await field('save').click();
       await open(title);
       const corrected = await snapshot();
@@ -342,7 +359,7 @@ async function main() {
     await open(title);
     await p.setViewportSize({width:390,height:844});
     await menu();
-    for (const id of ['pdf-show-boxes','pdf-show-notes','pdf-clear-boxes','pdf-clear-notes']) {
+    for (const id of ['pdf-show-boxes','pdf-show-notes','pdf-clear-boxes','pdf-resume-positions']) {
       const rect = await p.locator('#'+id).boundingBox();
       assert(rect && rect.x>=0 && rect.x+rect.width<=390);
     }

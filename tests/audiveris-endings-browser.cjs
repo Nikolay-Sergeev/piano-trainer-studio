@@ -14,6 +14,7 @@ async function main() {
     await p.route(/^https?:/,r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     await p.addInitScript(()=>localStorage.setItem('pt_firstRunIntroSeen','true'));
     await p.goto(origin);
+    await p.evaluate(() => window.__PT_READY__);
     return p;
   }
   try {
@@ -32,7 +33,7 @@ async function main() {
     await skipped.waitFor();
     assert.match(await skipped.textContent(),/skips 24 of the measures/);
     assert.equal(await review.locator('[data-field=bar] option').count(),36);
-    await review.getByRole('button',{name:'Save highlights'}).click();
+    await review.getByRole('button',{name:'Save positions'}).click();
     assert.equal(scans,1);
     await p.close();
 
@@ -40,12 +41,13 @@ async function main() {
     await q.locator('#file-input').setInputFiles(corrected);
     await q.waitForFunction(()=>!document.querySelector('#pdf-attach').disabled);
     await q.locator('#pdf-file').setInputFiles(pdf);
+    await require('./pdf-menu.cjs').openCursorSetup(q);
     await q.locator('#pdf-analyze').click();
     const result = q.locator('#pdf-highlight-review');
     await result.waitFor({timeout:300000});
     assert(await result.locator('[data-field=skipped]').isHidden());
     console.log(await result.locator('[data-field=status]').innerText());
-    await result.getByRole('button',{name:'Save highlights'}).click();
+    await result.getByRole('button',{name:'Save positions'}).click();
     const attachment = await q.evaluate(()=>CompanionPDF.attachment().pdf);
     const boxes = Object.values(attachment.boxes);
     assert.equal(boxes.length,36);
@@ -82,6 +84,7 @@ async function main() {
     const reopened = await newPage();
     await reopened.evaluate(value=>ScoreLibrary.importBackup(value),backup);
     await reopened.reload();
+    await reopened.evaluate(() => window.__PT_READY__);
     await reopened.locator('#btn-scores').click();
     await reopened.locator('.scores-item-button').filter({hasText:title}).click();
     await reopened.waitForFunction(()=>!!window.CompanionPDF?.attachment());

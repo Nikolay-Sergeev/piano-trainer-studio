@@ -134,7 +134,7 @@ export function createApp({ directory, origin }) {
             const fields = await jsonBody(req, BATCH_LIMIT);
             const prepared = await store.prepareScore(fields);
             const pdf = fields.pdf ? store.preparePdf(fields.pdf, fields.pdfData) : null;
-            return json(res, store.change(userId, () => store.putScore(userId, fields, prepared, pdf)), 201);
+            return json(res, store.change(userId, () => store.putScore(userId, fields, prepared, pdf), fields.revision), 201);
         });
         if (endpoint === 'folders' && read) return json(res, store.folders(userId));
         if (endpoint === 'folders' && method === 'POST') {

@@ -22,6 +22,8 @@ function player() {
 
 async function trial(browser, originals, scenario) {
     const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
     try {
         await page.route(/^https?:/, r => {
             const u = new URL(r.request().url());
@@ -36,9 +38,12 @@ async function trial(browser, originals, scenario) {
             Object.defineProperty(navigator,'requestMIDIAccess',{value: async () => ({inputs:new Map([['probe',input]]),outputs:new Map()})});
         });
         await page.goto(origin);
+        await page.evaluate(() => window.__PT_READY__);
         await page.waitForFunction(() => typeof window.input.onmidimessage === 'function');
         await page.locator('#file-input').setInputFiles({name:'stall.musicxml',mimeType:'application/xml',buffer:Buffer.from(xml)});
         await page.waitForFunction(() => AppState.currentScoreFileName === 'stall.musicxml');
+        // The historical core predates the initially disabled transport in today's HTML.
+        if (originals) await page.locator('#btn-play').evaluate(button => { button.disabled = false; });
         await page.locator('#btn-practice').click();
         await page.locator('#mode-realtime').check();
         await page.locator('#check-feedback').setChecked(true);
@@ -90,6 +95,7 @@ async function trial(browser, originals, scenario) {
         }, {code:'('+player.toString()+')()',scenario});
         await page.locator('#btn-play').click();
         await page.waitForFunction(() => window.stallResult);
+        assert.deepEqual(errors, []);
         const r = await page.evaluate(() => window.stallResult);
         console.log(originals ? 'before' : 'after',scenario,JSON.stringify(r));
         assert.equal(r.bar,2);
@@ -98,6 +104,7 @@ async function trial(browser, originals, scenario) {
         assert.equal(r.attackOffset < 0, scenario !== 'late');
         assert.deepEqual(r.before,{correct:0,wrong:2});
         if (!originals && scenario === 'on-time') {
+            assert.deepEqual(await page.evaluate(()=>[PracticeHistory.missed, PracticeHistory.reviewMeasures()]),[0,[]]);
             assert.equal(r.redsBefore,2);
             assert.equal(r.redsAfter,0);
             assert.deepEqual(r.after,{correct:2,wrong:0});
@@ -114,6 +121,8 @@ async function trial(browser, originals, scenario) {
 (async () => {
     const originals = new Map(['trainer-core','feedback-engine','midi','pdf-companion','trainer-state'].map(n =>
         ['/js/' + n + '.js',execFileSync('git',['show','adb0c69:js/' + n + '.js'])]));
+    // The current results menu reads globals that did not exist in the old core.
+    originals.set('/js/practice-ui.js', '// Historical transport has no practice results menu.');
     const browser = await chromium.launch({channel:'chrome',args:['--mute-audio']});
     try {
         await trial(browser,originals,'on-time');

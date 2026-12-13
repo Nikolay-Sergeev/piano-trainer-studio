@@ -391,6 +391,8 @@
     byId('piano-status').hidden = false;
     byId('piano-account').onclick = account;
     byId('piano-midi').onclick = midiDialog;
+    byId('library-storage-note').textContent = 'Your account saves scores and loops on the server.';
+    byId('help-library-storage').textContent = 'Your account saves scores, loops and Progress on the server. Practice history for measure review stays in this browser. Use Backup Library to take it with you.';
     libraryFilters();
     document.querySelectorAll('[data-piano-page]').forEach(control => { control.onclick = event => { event.stopPropagation(); navigate(control.dataset.pianoPage); }; });
     document.querySelectorAll('[data-piano-mode]').forEach(control => { control.onclick = () => switchMode(control.dataset.pianoMode); });

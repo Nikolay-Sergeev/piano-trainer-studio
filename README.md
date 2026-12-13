@@ -85,6 +85,14 @@ Settings shows the running version and **Download latest release**. There is no 
 
 ## ⚡ Quick Start (Desktop)
 
+To try the [web app](https://www.pianotrainerstudio.com/), choose **Try a demo** on the start screen, pick a song, then select **Practice → Wait for Me** and press **Play**. You can play chords on the on-screen keyboard. **Set up a MIDI keyboard** opens Settings. **Quick start** opens the guide, also available under **More → Help & Guide**.
+
+Choose **Open score or PDF** for your own music. **Recently opened** shows up to three saved songs and their folders. Smaller screens may show fewer shortcuts. Select one to reopen it with its saved PDF, or use **Scores** for the full library.
+
+The MIDI indicator inside **Settings** shows whether an input is ready and briefly lights up when you play. You can still use the on-screen keys when MIDI is offline.
+
+### Run a local copy
+
 For development in VS Code, open `index.html` with **Live Server**. There is no frontend build or dependency-install step. Node.js is required only for the optional launchers/server and WLED helper below. See [Development and regression checks](docs/DEVELOPMENT.md).
 
 ### 1. Install Node.js (Required for launchers)
@@ -115,7 +123,7 @@ With Audiveris installed, **Piano Trainer - Desktop** can turn a printed PDF int
 The launcher adjusts the scan resolution for unusually large printed pages and attaches the original PDF. If the trainer asks for an updated launcher, close the running **Piano Trainer - Desktop**, start it again from the updated project, and refresh the browser tab.
 
 1. Start the desktop launcher. Choose **Scores → Open File** and pick your PDF, or drop it into the empty notation pane. Choose **Create practice score** to let Audiveris attempt recognition. **Scores → PDF → Create practice score from PDF…** also starts a scan. If you already have a matching digital score open, **Attach to current score** uses the PDF as your printed page.
-2. Select a movement if prompted. Piano Trainer attaches the original PDF and uses the same scan to propose measure boxes and positions for its moving note guide. Choose **Save highlights** to use them or **Cancel** to practice without them. To return to the review, choose **Scores → PDF → Mark measures → Use existing Audiveris scan**.
+2. Select a movement if prompted. Piano Trainer attaches the original PDF and uses the same scan to propose measure boxes and positions for its moving note guide. Choose **Save positions** to use them or **Cancel** to practice without them. To return to the review, choose **Scores → PDF → Set up note cursor… → Use existing scan**.
 3. Play slowly and compare the recognized score with the print using **View → Side by side**. Check both hands, rhythms, ties and repeat endings. A warning that playback skips measures means those bars have no visit in the digital score. Correct its repeats or open a trusted score for grading. Choose **Scores → Save to Library** to keep the score, PDF and saved highlights together. [Companion PDF guide](docs/COMPANION_PDF.md)
 
 Recognition mistakes matter because the generated score supplies the expected notes and timing. A missed note can change what the trainer asks you to play. A misread ending can skip printed bars. Correcting a PDF highlight only moves the visual guide. If you have a matching digital score you trust, open that score first and attach the PDF through **Scores → PDF → Attach PDF**.
@@ -123,24 +131,26 @@ Recognition mistakes matter because the generated score supplies the expected no
 On the public website or with Live Server, open the PDF in standalone Audiveris, choose **Book → Transcribe book**, then **Book → Export book**. Open the resulting MXL through **Scores → Open File** and attach the original through **Scores → PDF → Attach PDF**. Use this route as well if you want to correct recognition errors in Audiveris before exporting. If you already have a trusted matching MusicXML or MXL, open it directly. [Audiveris transcription](https://audiveris.github.io/audiveris/_pages/tutorials/quick/transcribe/) · [Export guide](https://audiveris.github.io/audiveris/_pages/tutorials/quick/export/)
 
 ### 5. Start practicing
-- Press **Play** or open **Practice**
-- Before pressing play, you can click any measure in the song to start playback there
+- Choose your mode and hands in **Practice**. Click a measure to set the starting point, then press **Play**. Play and Reset become available once the score is ready.
+- Select the mode and accuracy beside **Settings** to see **Practice results**, including note counts and up to three measures to review. Pause or finish, then choose a measure or range under **Loop to review**. This cues a temporary loop. Press **Play** when ready. In **Loop**, choose **Save this loop** or **Return to previous loop**.
+- Choose **Retry score** or **Retry loop** to restart and clear the current results. **Play** after a pause resumes the attempt.
+- Choose **History** in results or expand **Practice → Practice history** to compare your last 50 completed MIDI attempts across scores. Each completed loop pass counts separately. Open the matching score and select the same hands to try a saved review suggestion. [What gets saved](docs/UI_CONTROLS.md#practice-history)
 
 <a id="optional-desktop-pdf-analysis"></a>
 
 ### Optional desktop PDF analysis
 
-Use this if you practice from a printed PDF and want the moving strip to land on its notes. Piano Trainer can ask Audiveris to read the PDF on your computer. Your open digital score supplies the timing, expected notes and grading.
+Use this optional tool if you want a vertical cursor over individual printed notes or chords. The normal measure box and horizontal beat line work without Audiveris. Piano Trainer can ask Audiveris to read the PDF on your computer. Your open digital score supplies the timing, expected notes and grading.
 
 1. Install Node.js as described above so you can run Piano Trainer’s desktop launcher.
 2. Install the **Audiveris desktop app**. On Windows, run the official Windows installer and keep its default location. On Mac, choose the disk image for Apple silicon or Intel, drag Audiveris to **Applications**, and open it once to complete first-run setup. The desktop package includes the batch command and Java runtime. [Official installers](https://github.com/Audiveris/audiveris/releases) · [Audiveris installation guide](https://audiveris.github.io/audiveris/_pages/tutorials/install/binaries/)
 3. Start **Piano Trainer - Desktop** from the Windows or Mac Launchers folder. Use the local address it opens on that computer. If Live Server already occupies that port, stop Live Server before starting the desktop launcher.
-4. Open your digital score, attach the matching PDF, then choose **Scores → PDF → Mark measures → Analyze this PDF with Audiveris**. For a shorter excerpt, select its starting printed measure and page first. Keep the launcher open during analysis. If Audiveris finds multiple movements, choose the one matching your score.
-5. Choose **Next missing** to jump to a gap. Compare the note or chord on the **Digital score** grand staff with the PDF, then click its printed position. Check **Auto-advance on click** to continue straight to the next gap. **Show suggestions automatically** previews a dashed line wherever a candidate is available. Click the PDF to place your own mark or choose **Use suggestion**. After **Save highlights**, return through **Scores → PDF → Edit saved note positions…** to correct a spot without scanning again. Under **Scores → PDF → Practice markers**, you can show, hide or clear each marker set. **Save to Library** keeps both sets and your display choices.
+4. Open your digital score, attach the matching PDF, then choose **Scores → PDF → Set up note cursor… → Analyze PDF with Audiveris**. For a shorter excerpt, select its starting printed measure and page first. Keep the launcher open during analysis. If Audiveris finds multiple movements, choose the one matching your score.
+5. Choose **Next missing** to jump to a gap. Compare the note or chord on the **Digital score** grand staff with the PDF, then click its printed position. With **Auto-advance on click** checked, clicking the PDF or choosing **Use suggestion** to fill a gap selects the next missing position. Turn on **Show suggestions automatically** to preview a dashed line at each gap with a candidate. After **Save positions**, return through **Scores → PDF → Edit note positions… → Review saved positions** to correct a spot without scanning again. Under **Scores → PDF → Practice markers**, you can show, hide or clear each marker set. **Save to Library** keeps both sets and your display choices.
 
-For a custom installation, set the environment variable `PIANO_TRAINER_AUDIVERIS` to the full path of the Audiveris executable, then restart the launcher. The usual Windows path is `C:\Program Files\Audiveris\Audiveris.exe`. The website, Live Server and Wi-Fi launcher support **Import Audiveris highlights…** with an MXL you export separately. [Companion PDF guide](docs/COMPANION_PDF.md)
+For a custom installation, set the environment variable `PIANO_TRAINER_AUDIVERIS` to the full path of the Audiveris executable, then restart the launcher. The usual Windows path is `C:\Program Files\Audiveris\Audiveris.exe`. The website, Live Server and Wi-Fi launcher support **Import Audiveris MXL…** with an MXL you export separately. [Companion PDF guide](docs/COMPANION_PDF.md)
 
-**If you see only “Import Audiveris highlights…” in Mark measures**, save your work, close the running launcher, start **Piano Trainer - Desktop** again from the updated project, and refresh the trainer tab. Older running servers need a restart to pick up the conversion command. **Forget markings** clears your saved boxes and repeat mappings. You can run analysis with your existing markings in place.
+**If the desktop analysis command is unavailable**, save your work, close the running launcher, start **Piano Trainer - Desktop** again from the updated project, and refresh the trainer tab. Older running servers need a restart to pick up the conversion command. **Forget markings** clears your saved boxes and repeat mappings. You can run analysis with your existing markings in place.
 
 **While Audiveris runs**, the desktop dialog shows elapsed time. As the converter reports progress, it adds the current page, the recognition step and the percentage of pages finished. A long page can stay at the same percentage while the step changes. If the export cannot be matched to your score, the dialog explains why. **Save Audiveris MXL** keeps the export so you can retry after adjusting your markings.
 
@@ -299,18 +309,18 @@ If browser storage is unavailable, the app warns you and keeps preference change
 - On desktop, drop one digital score from File Explorer or Finder into the empty notation pane. It opens ready to play. Choose **Save to Library** to keep it. **Scores → Open File** also works with a keyboard or touch and lets you replace an open score.
 - **Current score** identifies the loaded song and whether it is saved, a demo, or temporary.
 - With a companion PDF attached, choose **View → Notation**, **PDF**, or **Side by side** beside **Scores**. Both panes follow the same practice session. Adjust notation zoom in **Display** and PDF zoom below the printed page. [Companion PDF guide](docs/COMPANION_PDF.md)
-- **Scores → PDF → Practice markers → Measure box and beat line** controls the measure highlight, the horizontal beat line and the feedback strips above played beats. Pause or finish to review mistakes. Enable **Audiveris note positions** alone to see just the vertical note cursor.
+- **Scores → PDF → Practice markers → Measure box and beat line** controls the measure highlight, the horizontal beat line and the feedback strips above played beats. With reliable matches, the guide uses printed noteheads on the correct staff to improve spacing automatically. Pause or finish to review mistakes. Enable **Precise note cursor** alone to see just the vertical note cursor.
 - The browser remembers measure markings even for files opened directly from disk. **Scores → PDF → Forget markings…** clears the boxes and custom repeat assignments for the open pair so you can draw or scan them again.
-- To **add or replace a PDF**, open the saved score from your library, choose **Scores → PDF → Attach PDF**, then reopen **Scores** and click **Save to Library**. This updates the existing entry. For a new score, the same save stores the score and PDF together. **Save a copy** creates a separate entry.
+- To **add or replace a PDF**, choose **Scores → PDF → Attach PDF**, then **Scores → Save to Library**. If a directly opened score matches several library copies, choose the destination by folder and title. Check both filenames before choosing **Replace PDF**. This also replaces that entry’s markings and repeat assignments. **Save a copy** keeps the existing edition.
 - **Measure alignment edits save automatically** once the PDF is saved with the library score. You can draw or remove a box, move a barline, or change a repeat assignment and return to practice. **Find boxes in score** previews numbered boxes on every page. Scroll through the PDF, optionally choose **Correct this page**, then save the entire scan with **Use score boxes**.
 - **Add File(s)** uses the selected folder (Unfiled from All Scores or Demo Scores), shows progress, skips exact saved duplicates, and reports individual failures while continuing the batch.
 - **Import Library (Merge)** previews what will be added or recognized. Repeat imports skip known identical entries; intentional copies and changed versions are preserved. Possible duplicates from older backups stay separate by default, unless you choose **Use existing entry**. Cancel makes no changes.
-- Library and folder backups include attached PDFs and their score-specific markings.
-- Bulk import songs into your library
-- Organize songs into folders
-- Rename and manage songs from the library
+- Full library backups include attached PDFs, markings, saved loops for the included scores and your last 50 personal practice summaries across all scores. Folder exports include their scores’ PDFs, markings and saved loops without personal history.
+- Import keeps your existing loops, including disabled ranges, and merges the newest 50 distinct attempts. If browser storage cannot save practice data, check the import message. Your successfully imported scores remain available. [Transfer details](docs/SCORES_AND_STORAGE.md#practice-data-in-library-transfers)
+- **Manage scores** lets you move or delete selected songs. **Manage folders** deletes selected folders and their contents after confirmation. Use **⋯** beside a single item to rename it.
 - **Demo Scores** stays at the bottom of the folder list and is separate from All Scores and backups. Save a demo to your library to make an editable copy. Existing starter copies are kept.
 - **Search title or filename** filters the selected folder, including embedded MusicXML work/movement titles when readable.
+- Above 50 matches, use **Previous**, **Next** or the range menu to change pages. **Select All** includes every match across pages.
 - Song **⋯** menus download saved MusicXML or MXL. Converted imports download their saved MusicXML, not the original MIDI/MuseScore/Guitar Pro file. Saved transpositions download the transformed score.
 - Folder **⋯ → Export folder** downloads compatible JSON; use **Import Library (Merge)** to restore it through the same merge preview.
 
@@ -325,10 +335,18 @@ A successful import replaces global preferences; omitted globals return to defau
 ## ⚙️ Key Controls
 
 - **Practice Menu** — choose a training mode and enable staff feedback. Green marks follow the current chord. Red marks stay through the current and previous measure in playback order. Pause or finish the song to review all red marks from that run.
-- **Tempo** — speed + metronome
+- **Tempo** shows the current BPM at your chosen speed. Open it to adjust speed or the metronome.
 - **Loop** — repeat a measure range. In Realtime, expand **Speed Trainer**, set Start, Target, Speed increase and Every, then choose **Enable speed training** and press **Play**. The defaults give you two complete passes at 60%, then two at 65%, continuing up to 100%. [Speed Trainer controls](docs/PRACTICE_ENGINE.md#speed-trainer)
-- **Display** — Choose Auto-fit, Book mode (use score line breaks), or Single line for notation. Adjust note spacing, appearance and zoom, or show the virtual keyboard. [Notation layout](docs/RENDERING_AND_TRANSPOSE.md#notation-layout)
-- **Transpose** — key or semitone changes
+- **More → Display** — Choose Auto-fit, Book mode (use score line breaks), or Single line for notation. Adjust note spacing, appearance and zoom. [Notation layout](docs/RENDERING_AND_TRANSPOSE.md#notation-layout)
+- **More → Display → Key size** — With **Virtual Keyboard** enabled, choose **Fit all keys** or **Large keys**. Use the side arrows to reach lower or higher notes. The key count in Settings stays the same.
+- In short landscape windows, use **Hide keys** to make room for the score and **Show keys** to bring the keyboard back.
+- **More → Transpose** — Choose a key or semitone shift and press **Apply**. Each change starts from the original score. The original PDF is set aside while transposed. **Reset** in the Transpose menu restores the original score and PDF. Saving a transposition keeps the shifted music as a separate score.
+
+### Menu shortcuts
+
+Use **Tab** to reach a menu and **Enter** or **Space** to open it. **Escape** dismisses the current panel and returns focus to its launcher. While editing a loop boundary, **Enter** applies the measure number and **Escape** cancels the edit. On narrow screens, Tempo and Loop move into **More**.
+
+Expand **Practice → Hand assignment** for staff and voice mapping. Find the experimental simple synth and output controls under **More → Audio / Routing**. Settings puts MIDI and LED setup first, About below them, and Debug inside Advanced.
 
 ---
 
@@ -424,7 +442,3 @@ If you find this useful, consider sharing or contributing!
 ## License
 
 AGPL v3.0
-
-### Menu shortcuts
-
-Practice shows your current mode/hands and enabled loop range; expand **Hand assignment** for staff/voice mapping. Find the experimental simple synth under **More → Audio / Routing**, alongside **Assigned hands** and **Accompaniment** output controls. On narrow screens, Tempo and Loop move into More. Settings puts MIDI/LED setup first, About below them, and Debug inside Advanced.

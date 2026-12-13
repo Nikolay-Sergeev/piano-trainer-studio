@@ -43,6 +43,7 @@ async function main() {
     }
     try {
         await page.goto(origin);
+        await page.evaluate(() => window.__PT_READY__);
         await loopMenu();
         const summary = el('training-summary');
         assert.equal(await summary.evaluate(s=>s.parentElement.open),false);
@@ -210,11 +211,11 @@ async function main() {
         assert.equal(await page.evaluate(()=>osmd.cursor.Iterator.CurrentMeasureIndex),0);
         await el('check-looper').uncheck();
         assert.equal(await grayPdf.count(),0);
-
         await page.reload();
+        await page.evaluate(() => window.__PT_READY__);
         await load(fixture); await loopMenu();
         assert.equal(await el('check-looper').isChecked(),false);
-        assert.equal(await el('val-loop-max').inputValue(),'2', 'Turning Loop off preserves the range after reload');
+        assert.equal(await el('val-loop-max').inputValue(),'2', 'Disabling Loop preserves the range');
         await load(score); await loopMenu();
         assert.equal(await el('check-looper').isChecked(),true);
         assert.equal(await el('val-loop-min').inputValue(),'3');
@@ -223,7 +224,7 @@ async function main() {
         assert.equal(await shaded(),2);
         assert.equal(await summary.textContent(),'Speed Trainer');
         assert.deepEqual(errors,[]);
-        console.log('Transport, partial pass, reset, availability, per-score loop restoration and responsive menu checks passed.');
+        console.log('Transport, partial pass, reset, availability, saved loops and responsive menu checks passed.');
     } catch(error) {
         console.error(await page.evaluate(()=>({status:document.querySelector('#training-status')?.textContent,
             tail:window.trace?.slice(-12), errors:document.querySelector('#training-action')?.disabled})),errors);

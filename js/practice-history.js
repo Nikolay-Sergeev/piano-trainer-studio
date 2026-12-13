@@ -1,172 +1,174 @@
-(() => {
-    const api = window.PianoAPI;
-    if (!api) return;
-    const prefix = `piano.pending.${api.session.id}.`;
-    const queue = new Map();
-    let attempt;
-    let syncing;
-    let wakeLock;
-    let awakePending;
-    let nextSync;
-    let settingsSync;
-    const pendingSettings = new Map();
-    const savedSettings = new Map();
+// Observe existing grades. No score data, MIDI events or feedback geometry are saved.
+window.PracticeHistory = (() => {
+    const key = window.PianoAPI ? 'pts.practiceHistory.v1.' + window.PianoAPI.session.id : 'pts.practiceHistory.v1';
+    const limit = 50;
+    let rows = [], temporary = false, pending = [], timer;
+    const errors = new Map();
+    let started, eligible, gradedMidi, missed;
 
-    try {
-        for (const key of appPracticeQueueStorage.keys()) {
-            if (!key.startsWith(prefix)) continue;
-            const item = JSON.parse(appPracticeQueueStorage.getItem(key));
-            if (item?.id === key.slice(prefix.length)) queue.set(item.id, item);
+    function reset() {
+        started = eligible = gradedMidi = false;
+        missed = 0;
+        errors.clear();
+    }
+    reset();
+
+    function begin(measureIndex) {
+        if (started) return; // Resume keeps the current pass.
+        started = true;
+        const {looper} = AppState;
+        eligible = measureIndex === (looper.enabled ? looper.min - 1 : 0);
+    }
+
+    function interrupt() {
+        // A jump or a change of targets can leave mixed totals on the live display.
+        eligible = false;
+    }
+
+    function addErrors(index, count) {
+        if (!Number.isInteger(index) || index < 0) return;
+        const measure = index + 1;
+        const total = (errors.get(measure) || 0) + count;
+        if (total > 0) errors.set(measure, total);
+        else errors.delete(measure);
+    }
+
+    function input(source, wrong = false) {
+        if (source === 'midi' && started && !AppState.countInActive) gradedMidi = true;
+        if (wrong) addErrors(AppState.currentExpectedContext?.measureIndex, 1);
+    }
+
+    function misses(index, count) {
+        // A delayed timestamped attack can reverse a previously graded miss.
+        missed += count;
+        addErrors(index, count);
+    }
+
+    function reviewMeasures() {
+        return [...errors].sort(([a,x], [b,y]) => y - x || a - b)
+            .slice(0, 3).map(([measure]) => measure).sort((a,b) => a - b);
+    }
+
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    function validLoop(loop) {
+        if (loop === '') return true;
+        if (typeof loop !== 'string' || !/^[1-9]\d{0,14}–[1-9]\d{0,14}$/.test(loop)) return false;
+        const [start,end] = loop.split('–').map(Number);
+        return start <= end;
+    }
+
+    function validated(row) {
+        if (!row || typeof row !== 'object') return null;
+        const {at, title, mode, hands, speed, loop, accuracy, correct, wrong, missed} = row;
+        if (!count(at) || !Number.isFinite(new Date(at).getTime()) ||
+            typeof title !== 'string' || !title.trim() || title.length > 160 ||
+            !['realtime','wait','follow'].includes(mode) || !['Both','Left','Right'].includes(hands) ||
+            !count(speed) || !speed || !validLoop(loop) ||
+            ![correct, wrong, missed, accuracy].every(count) || !(correct + wrong) ||
+            accuracy !== practiceAccuracy({correct, wrong:wrong + missed})) return null;
+        const result = {at, title, mode, hands, speed, loop, accuracy, correct, wrong, missed};
+        const {identity, measures, attemptId} = row;
+        if (attemptId !== undefined) {
+            if (typeof attemptId !== 'string' || !/^[a-f0-9-]{36}$/.test(attemptId)) return null;
+            result.attemptId = attemptId;
         }
-    } catch { /* The in-memory queue is available when browser storage is restricted. */ }
-
-    function updatePending() {
-        const node = document.getElementById('piano-attempt-status');
-        if (node) node.textContent = queue.size ? `${queue.size} practice ${queue.size === 1 ? 'result' : 'results'} pending sync` : '';
-    }
-
-    async function sync() {
-        clearTimeout(nextSync);
-        if (syncing) return syncing;
-        syncing = (async () => {
-            for (const [id, data] of queue) {
-                try {
-                    await api.request('practice/attempts', { method: 'POST', data, keepalive: true });
-                } catch (error) {
-                    if (error.status === 401) api.updateStatus('Sign in again to sync practice');
-                    if (error.status === 404 || error.status === 400) {
-                        api.updateStatus(`Practice result needs attention: ${error.message}`);
-                        continue;
-                    }
-                    nextSync = setTimeout(sync, 15000);
-                    return;
-                }
-                queue.delete(id);
-                try { appPracticeQueueStorage.requireStorage().removeItem(prefix + id); } catch { /* Already acknowledged by the server. */ }
-                updatePending();
-            }
-        })();
-        try { await syncing; } finally { syncing = null; }
-    }
-
-    function persist(data) {
-        queue.set(data.id, data);
-        try { appPracticeQueueStorage.requireStorage().setItem(prefix + data.id, JSON.stringify(data)); } catch {
-            api.updateStatus('Keep this tab open until practice syncs');
+        if (identity !== undefined) {
+            if (typeof identity !== 'string' || !/^pt_handAssignment_v1_[a-f0-9]{32}$/.test(identity)) return null;
+            result.identity = identity;
         }
-        updatePending();
-        sync();
-    }
-
-    function settings() {
-        const scoreId = AppState.currentScoreLibraryId || AppState.currentPracticeDemoId;
-        if (!scoreId) return null;
-        const { left, right } = AppState.practice;
-        const hands = left && right ? 'both' : left ? 'left' : right ? 'right' : 'none';
-        return {
-            scoreId, mode: window.PianoStudio?.listening ? 'listen' : AppState.mode, hands,
-            measureFrom: AppState.looper.min, measureTo: AppState.looper.max,
-            loop: Boolean(AppState.looper.enabled), metronome: document.querySelector('#check-metronome').checked,
-            percent: Math.round(AppState.speedPercent * 100), zoom: Math.round(AppState.zoom * 100)
-        };
-    }
-
-    function remember() {
-        const value = settings();
-        if (!value) return;
-        api.setPreference('continuePractice', value);
-        if (!AppState.currentScoreLibraryId) return;
-        const serialized = JSON.stringify(value);
-        if (savedSettings.get(value.scoreId) === serialized && !pendingSettings.has(value.scoreId)) return;
-        pendingSettings.set(value.scoreId, value);
-        clearTimeout(settingsSync);
-        settingsSync = setTimeout(flushScoreSettings, 500);
-    }
-
-    async function flushScoreSettings() {
-        for (const [id, value] of pendingSettings) {
-            try {
-                await api.request(`scores/${encodeURIComponent(id)}/preferences`, { method: 'PATCH', data: { continuePractice: value }, keepalive: true });
-                savedSettings.set(id, JSON.stringify(value));
-                if (pendingSettings.get(id) === value) pendingSettings.delete(id);
-            } catch (error) {
-                if (error.status === 404 && pendingSettings.get(id) === value) pendingSettings.delete(id);
-                else api.updateStatus('Practice settings pending sync');
-            }
+        if (measures !== undefined) {
+            if (!identity || !Array.isArray(measures) || measures.length > 3 || measures.length > wrong + missed ||
+                !measures.every((m,i) => count(m) && m > (measures[i-1] || 0))) return null;
+            result.measures = measures;
         }
+        return result;
     }
 
-    function bpm() { return Math.min(2000, Math.max(1, Math.round(AppState.baseBpm * AppState.speedPercent))); }
-
-    async function keepAwake() {
-        if (awakePending || wakeLock || document.hidden || !navigator.wakeLock?.request || !AppState.isPlaying) return;
-        awakePending = true;
-        try {
-            const lock = await navigator.wakeLock.request('screen');
-            if (!AppState.isPlaying) { await lock.release(); return; }
-            wakeLock = lock;
-            lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
-        } catch { /* Some clients provide no wake lock while playing. */ }
-        finally { awakePending = false; }
+    function read() {
+        if (temporary) return rows;
+        let raw;
+        try { raw = appHistoryStorage.requireStorage().getItem(key); }
+        catch { temporary = true; return rows; }
+        let saved;
+        try { saved = JSON.parse(raw); } catch { saved = []; }
+        rows = Array.isArray(saved) ? saved.slice(0, limit).map(validated).filter(Boolean) : [];
+        return rows;
     }
 
-    function startSegment() {
-        keepAwake();
-        if (attempt && !document.hidden) attempt.activeSince = performance.now();
-    }
-
-    function stopSegment() {
-        if (!attempt || attempt.activeSince === null) return;
-        attempt.durationMs += performance.now() - attempt.activeSince;
-        attempt.activeSince = null;
-    }
-
-    function begin() {
-        const config = settings();
-        if (config) {
-            remember();
-            const measureFrom = config.loop ? config.measureFrom : Math.max(1, (osmd.cursor.Iterator.CurrentMeasureIndex ?? 0) + 1);
-            const measureTo = config.loop ? config.measureTo : osmd.Sheet.SourceMeasures.length;
-            attempt = { ...config, id: crypto.randomUUID(), startedAt: Date.now(), durationMs: 0, activeSince: null,
-                measureFrom, measureTo: Math.max(measureFrom, measureTo), startBpm: bpm(), startPercent: config.percent,
-                correct: 0, wrong: 0, missed: 0, repetitions: 0 };
+    function save(next) {
+        clearTimeout(timer);
+        rows = next;
+        pending = [];
+        if (!temporary) {
+            try { appHistoryStorage.requireStorage().setItem(key, JSON.stringify(rows)); }
+            catch { temporary = true; }
         }
-        startSegment();
+        window.PracticeUI?.historyChanged(rows);
     }
 
-    function finish(completed = false) {
-        if (wakeLock) {
-            wakeLock.release().catch(() => {});
-            wakeLock = null;
+    function recent() {
+        return pending.concat(read()).slice(0, limit);
+    }
+
+    function flush() {
+        if (pending.length) save(recent());
+    }
+
+    // Preview and commit use the same rules. Re-read at commit to keep intervening attempts.
+    function merge(incoming, commit = false) {
+        if (!Array.isArray(incoming)) return {added:0, skipped:1, temporary};
+        const existing = recent();
+        const seen = new Set();
+        const merged = [];
+        let skipped = 0;
+        for (const [i,row] of existing.concat(incoming).entries()) {
+            const clean = validated(row);
+            if (!clean) { skipped++; continue; }
+            const signature = JSON.stringify(clean);
+            if (seen.has(signature)) continue;
+            seen.add(signature);
+            merged.push({row:clean, local:i < existing.length});
         }
-        if (!attempt) return;
-        stopSegment();
-        const { activeSince, loop, metronome, percent, zoom, ...fields } = attempt;
-        attempt = null;
-        if (fields.durationMs < 250 && !fields.correct && !fields.wrong && !fields.missed) return;
-        persist({ ...fields, durationMs: Math.round(fields.durationMs), endedAt: Date.now(), endBpm: bpm(),
-            endPercent: Math.round(AppState.speedPercent * 100), completed: completed || fields.repetitions > 0 });
-        remember();
+        const latest = merged.sort((a,b) => b.row.at - a.row.at).slice(0, limit);
+        const added = latest.filter(entry => !entry.local).length;
+        if (commit && added) save(latest.map(entry => entry.row));
+        return {added, skipped, temporary};
     }
 
-    function grade(correct, wrong, missed) {
-        if (!attempt) return;
-        attempt.correct += correct;
-        attempt.wrong += wrong;
-        attempt.missed += missed;
+    function finish() {
+        if (!eligible) return;
+        eligible = false; // Settle once, even if the final group remains visible.
+        const {score, practice, mode, looper, speedPercent, currentScoreTitle, currentScoreFileName} = AppState;
+        if (!gradedMidi || !(practice.left || practice.right) || !(score.correct + score.wrong)) return;
+        const title = String(currentScoreTitle || currentScoreFileName || '').trim().slice(0, 160);
+        const identity = window.HandAssignment?.scoreIdentity();
+        const attemptId = window.crypto?.randomUUID?.();
+        pending.unshift({
+            at:Date.now(), title:title || 'Untitled score', mode,
+            ...(attemptId && {attemptId}),
+            ...(identity && {identity, measures:reviewMeasures()}),
+            hands:practice.left && practice.right ? 'Both' : practice.left ? 'Left' : 'Right',
+            speed:Math.round(speedPercent * 100),
+            loop:looper.enabled ? looper.min + '–' + looper.max : '',
+            accuracy:practiceAccuracy(score), correct:score.correct, wrong:score.wrong - missed, missed
+        });
+        // Snapshot before Speed Trainer steps up. Do storage work after transport handoff.
+        if (pending.length === 1) timer = setTimeout(flush, 0);
     }
 
-    window.PianoPractice = { begin, finish, grade, remember, sync, startSegment, loopPass() {
-        if (!attempt) return;
-        stopSegment();
-        attempt.repetitions++;
-    } };
-    document.addEventListener('visibilitychange', () => {
-        if (document.hidden) stopSegment();
-        else if (AppState.isPlaying && !AppState.countInActive) startSegment();
-    });
-    window.addEventListener('online', () => { sync(); flushScoreSettings(); });
-    window.addEventListener('focus', sync);
-    window.addEventListener('pagehide', () => { sync(); flushScoreSettings(); });
-    window.addEventListener('DOMContentLoaded', () => { updatePending(); sync(); });
+    function clear() {
+        clearTimeout(timer);
+        pending = [];
+        rows = [];
+        try { appHistoryStorage.requireStorage().removeItem(key); temporary = false; }
+        catch { temporary = true; }
+    }
+
+    window.addEventListener('pagehide', flush);
+    return {
+        reset, begin, interrupt, input, misses, reviewMeasures, finish, clear,
+        recent, merge,
+        get missed() { return missed; },
+        get temporary() { return temporary; }
+    };
 })();

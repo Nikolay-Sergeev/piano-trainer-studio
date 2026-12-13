@@ -39,6 +39,7 @@ async function main() {
             }),legacyScore);
         }
         await page.goto(origin);
+        await page.evaluate(() => window.__PT_READY__);
     }
     async function drawer() {
         if (!await el('scores-panel').isVisible()) await el('btn-scores').click();
@@ -56,7 +57,7 @@ async function main() {
         await el('scores-panel').waitFor({state:'hidden'});
         await el('pdf-view').waitFor({state:'visible'});
     }
-    async function save(title) {
+    async function save(title, replacing) {
         await drawer();
         if (!title) {
             for (const width of [390,1160]) {
@@ -81,6 +82,12 @@ async function main() {
             await page.getByLabel('Score title').fill(title);
             await page.getByRole('button',{name:'Save',exact:true}).click();
             await page.locator('dialog').getByRole('button',{name:'Unfiled',exact:true}).click();
+        } else if (replacing) {
+            const dialog = page.getByRole('dialog',{name:'Replace the saved PDF?'});
+            await dialog.waitFor();
+            const text = await dialog.innerText();
+            assert(text.includes('Unfiled / Piano B') && text.includes(replacing));
+            await dialog.getByRole('button',{name:'Replace PDF', exact:true}).click();
         }
         await page.waitForFunction(() => document.querySelector('#scores-status').textContent.startsWith('Saved ') &&
             document.querySelector('#scores-panel').getAttribute('aria-busy') === 'false');
@@ -177,6 +184,7 @@ async function main() {
         assert.deepEqual(Object.keys(saved.boxes),['1','2','3','4']);
         assert.deepEqual(saved.mapping,[1,2,1,2,4,4]);
         await page.reload();
+        await page.evaluate(() => window.__PT_READY__);
         await openScore('Pickup label study');
         assert.deepEqual(await page.evaluate(() => CompanionPDF.attachment().pdf),saved);
         assert.deepEqual(await options('pdf-first'),expected);
@@ -226,7 +234,9 @@ async function main() {
         await expectFreshMap();
         assert.deepEqual(await cachedPairs(),{});
         assert.deepEqual(await scores(),[]);
-        await page.reload(); await midi(fixture('mid')); await attach(); await expectFreshMap();
+        await page.reload();
+        await page.evaluate(() => window.__PT_READY__);
+        await midi(fixture('mid')); await attach(); await expectFreshMap();
         await page.setViewportSize({width:1160,height:800});
         await scan();
         await openPdfMenu(page);
@@ -251,7 +261,9 @@ async function main() {
         const corrected = (await scores())[0].pdf;
         assert.notEqual(corrected.boxes[3].w,first.pdf.boxes[3].w);
         assert.deepEqual(corrected.mapping,[1,2,1,2,3,4]);
-        await page.reload(); await openScore('Piano A'); await verifyPlayback(corrected.boxes[3]);
+        await page.reload();
+        await page.evaluate(() => window.__PT_READY__);
+        await openScore('Piano A'); await verifyPlayback(corrected.boxes[3]);
 
         // Change the two explicit C4 attacks and releases to E4 in the fixture.
         const arrangement = await fs.readFile(fixture('mid'));
@@ -278,22 +290,24 @@ async function main() {
         await page.getByRole('button', {name:'Notation', exact:true}).click();
         await forget(true); await expectFreshMap();
         assert.deepEqual(await cachedPairs(),{[pairA]:beforeForget[pairA]});
-        await page.reload(); await openScore('Piano B', true); await expectFreshMap();
+        await page.reload();
+        await page.evaluate(() => window.__PT_READY__);
+        await openScore('Piano B', true); await expectFreshMap();
         assert.deepEqual((await scores()).find(s=>s.id===second.id).pdf,{...second.pdf,boxes:{}});
         assert.deepEqual((await scores()).find(s=>s.id===first.id).pdf,corrected);
         assert.equal(await assetCount(),1);
         // Replace B's attachment with another valid PDF stream, then switch it back.
         const changedBytes = Buffer.concat([await fs.readFile(fixture('pdf')),Buffer.from('\n% Alternate edition\n')]);
         await attach({name:'alternate.pdf',mimeType:'application/pdf',buffer:changedBytes});
-        await save();
+        await save(null,'grand-staff-repeat.pdf');
         assert.equal(await assetCount(),2);
         const replaced = (await scores()).find(s=>s.id===second.id);
         assert.notEqual(replaced.pdf.hash,first.pdf.hash);
         assert.equal(replaced.pdf.fileName,'alternate.pdf');
-        await attach(); await save();
+        await attach(); await save(null,'alternate.pdf');
         assert.equal(await assetCount(),1);
         await attach({name:'B edition.pdf',mimeType:'application/pdf',buffer:await fs.readFile(fixture('pdf'))});
-        await save();
+        await save(null,'grand-staff-repeat.pdf');
         assert.equal((await scores()).find(s=>s.id===second.id).pdf.fileName,'B edition.pdf');
         assert.equal(await assetCount(),1);
         await page.context().close();
@@ -329,7 +343,9 @@ async function main() {
         await page.getByRole('button',{name:'Delete',exact:true}).click();
         await page.waitForFunction(async()=> (await ScoreLibrary.getAllScores()).length===1);
         assert.equal(await assetCount(),1);
-        await page.reload(); await openScore('Piano A'); await verifyPlayback(corrected.boxes[3]);
+        await page.reload();
+        await page.evaluate(() => window.__PT_READY__);
+        await openScore('Piano A'); await verifyPlayback(corrected.boxes[3]);
         await page.evaluate(id=>ScoreLibrary.deleteScores([id]),first.id);
         assert.equal(await assetCount(),0);
 
@@ -340,7 +356,8 @@ async function main() {
         await page.context().close();
         await profile(legacy.scores[0]);
         assert.equal((await scores()).length,1);
-        assert.equal(await page.evaluate(async()=>(await ScoreLibrary.init()).version),2);
+        assert.equal(await page.evaluate(async()=>(await ScoreLibrary.init()).version),3);
+        assert.equal(await page.evaluate(async()=>(await ScoreLibrary.getScoreCatalog()).length),1);
         await importBackup(backup); assert.equal((await scores()).length,2);
         await openScore('Piano A'); await verifyPlayback(corrected.boxes[3]);
         const folderResult = await page.evaluate(async () => {

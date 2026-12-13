@@ -62,6 +62,7 @@ async function inspect(labels) {
 async function main() {
     const originals = new Map(['trainer-core.js','feedback-engine.js','trainer-state.js'].map(name =>
         [name,execFileSync('git',['show',baseline + ':js/' + name])]));
+    originals.set('practice-ui.js', '// The historical core predates the practice status panel.');
     const browser = await chromium.launch({channel:'chrome',args:['--mute-audio']});
     try {
         const labels = measureList.split(',');
@@ -82,6 +83,7 @@ async function main() {
                 Object.defineProperty(navigator,'requestMIDIAccess',{value:undefined});
             });
             await page.goto(origin);
+            await page.evaluate(() => window.__PT_READY__);
             await page.waitForFunction(() => typeof triggerVirtualKey === 'function');
             assert.equal(await page.evaluate(() => typeof finishFeedbackBeat),prior ? 'undefined' : 'function');
             await page.locator('#file-input').setInputFiles(file);

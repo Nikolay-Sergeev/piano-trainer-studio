@@ -38,6 +38,8 @@ function fixture(options = {}) {
     const context = vm.createContext({
         window, osmd, AppState: state, ArrayBuffer, Uint8Array, Blob, File: TestFile,
         console: { error() {} }, alert(message) { alerts.push(message); },
+        setPlaybackReady() {},
+        preparePianoSounds() {},
         resetPlaybackForLoadedScore() { events.push('reset'); },
         updateTempo() { events.push('tempo-reset'); },
         async getCanonicalMusicXmlForTranspose(raw, metadata) {
@@ -52,6 +54,7 @@ function fixture(options = {}) {
             return options.extracted || '<score-partwise source="direct-mxl"/>';
         },
         renderScoreAndRefreshGeometry() { events.push('render'); },
+        prepareReplacement() { return {renderer:osmd, install(reset) { reset(); events.push('render'); }}; },
         HandAssignment: {
             deactivate() { events.push('assignment-deactivate'); },
             async initialize(xml, raw) { assignments.push({ xml, raw }); events.push('assignment-init'); }

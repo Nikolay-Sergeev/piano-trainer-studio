@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-starting>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -18,46 +18,112 @@
     <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
     <link rel="manifest" href="site.webmanifest">
 
+    <link rel="modulepreload" href="js/pdf-companion.js">
+    <style>
+        html[data-starting] body > :not(#startup-status) { visibility: hidden !important; }
+        #startup-status { position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center; margin: 0;
+            background: #dfe5ec; color: #294055; font: 600 1rem system-ui, sans-serif; text-align: center; padding: 16px; }
+    </style>
     <script>
-        (function () {
-            const FALLBACK_ASSET_VERSION = '1.61-lan.10';
-            const VERSION_JSON_PATH = 'version.json';
-            let assetVersion = FALLBACK_ASSET_VERSION;
-            let versionManifest = null;
-
+        window.__PT_READY__ = (async () => {
+            const FALLBACK_ASSET_VERSION = '1.61-lan.11';
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 3000);
+            let manifest;
             try {
-                const request = new XMLHttpRequest();
-                const cacheBustedPath = VERSION_JSON_PATH + '?t=' + Date.now();
-                request.open('GET', cacheBustedPath, false);
-                request.setRequestHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-                request.setRequestHeader('Pragma', 'no-cache');
-                request.send(null);
+                const response = await fetch('version.json?t=' + Date.now(), {cache:'no-store', signal:controller.signal});
+                if (response.ok) manifest = await response.json();
+            } catch {
+                // The embedded version also works when the manifest is unavailable.
+            } finally {
+                clearTimeout(timeout);
+            }
+            window.__PT_APP_MANIFEST__ = manifest || {};
+            const release = typeof manifest?.version === 'string' ? manifest.version.trim() : '';
+            window.__PT_ASSET_VERSION__ = release || FALLBACK_ASSET_VERSION;
+            const version = '?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__);
 
-                if (request.status >= 200 && request.status < 300) {
-                    versionManifest = JSON.parse(request.responseText || '{}');
-                    const jsonVersion = String(versionManifest.version || '').trim();
-                    if (jsonVersion) assetVersion = jsonVersion;
-                }
-            } catch (_) {}
-
-            window.__PT_APP_MANIFEST__ = versionManifest || {};
-            window.__PT_ASSET_VERSION__ = assetVersion;
-
-            function writeStyle(href) {
-                document.write('<link rel="stylesheet" href="' + href + '?v=' + encodeURIComponent(assetVersion) + '">');
+            function load(element) {
+                return new Promise((resolve, reject) => {
+                    element.onload = () => resolve();
+                    element.onerror = () => reject(new Error('Could not load ' + (element.src || element.href)));
+                    document.head.appendChild(element);
+                });
+            }
+            function loadScript(path) {
+                const script = document.createElement('script');
+                // Fetch in parallel, but evaluate classic scripts in insertion order.
+                script.async = false;
+                script.src = path + version;
+                return load(script);
             }
 
-            function writeScript(src) {
-                document.write('<script src="' + src + '?v=' + encodeURIComponent(assetVersion) + '"><\/script>');
-            }
+            const css = document.createElement('link');
+            css.rel = 'stylesheet';
+            css.href = 'style.css' + version;
+            const markup = document.readyState === 'loading'
+                ? new Promise(resolve => document.addEventListener('readystatechange', resolve, {once:true}))
+                : Promise.resolve();
+            const scripts = [
+                'js/server-api.js',
+                'js/storage.js',
+                'js/trainer-state.js',
+                'js/transpose/transpose-engine.js',
+                'js/transpose/transpose-ui.js',
+                'js/toolbar-ui.js',
+                'js/content-fingerprint.js',
+                'js/library-pdf.js',
+                'js/score-library.js',
+                'js/server-library.js',
+                'js/scores-ui.js',
+                'js/led.js',
+                'js/midi.js',
+                'js/gpx-pickup.js',
+                'js/midi-import.js',
+                'js/feedback-engine.js',
+                'js/feedback-debug.js',
+                'js/trainer-timing.js',
+                'js/hand-assignment.js',
+                'js/score-expression-source.js',
+                'js/score-expression.js',
+                'js/speed-trainer.js',
+                'js/practice-history.js',
+                'js/practice-transfer.js',
+                'js/server-practice.js',
+                'js/trainer-core.js',
+                'js/numeric-controls.js',
+                'js/appearance.js',
+                'js/practice-ui.js',
+                'js/studio.js',
+            ];
+            // Controls need real dimensions and both audio and notation libraries.
+            await Promise.all([
+                markup,
+                load(css),
+                loadScript('assets/js/Tone.js'),
+                loadScript('assets/js/opensheetmusicdisplay.min.js')
+            ]);
+            await Promise.all(scripts.map(loadScript));
 
-            writeStyle('style.css');
-            writeScript('assets/js/Tone.js');
-            writeScript('assets/js/opensheetmusicdisplay.min.js');
+            const pdf = document.createElement('script');
+            pdf.type = 'module';
+            pdf.src = 'js/pdf-companion.js';
+            await load(pdf);
+            document.getElementById('startup-status').remove();
+            document.documentElement.removeAttribute('data-starting');
         })();
+        window.__PT_READY__.catch(error => {
+            console.error('Piano Trainer Studio could not start.', error);
+            const showFailure = () => {
+                document.getElementById('startup-status').textContent = 'Could not start Piano Trainer Studio. Reload the page to retry.';
+            };
+            if (document.readyState === 'loading') document.addEventListener('readystatechange', showFailure, {once:true});
+            else showFailure();
+        });
     </script>
 </head>
 <body>
+    <p id="startup-status" role="status">Loading Piano Trainer Studio…</p>
 
     <header id="piano-nav" hidden>
         <nav aria-label="Studio">
@@ -101,8 +167,8 @@
 
         <div class="menu-center">
             <div class="menu-group transport-group">
-                <button id="btn-play">▶ Play</button>
-                <button id="btn-reset">⏮ Reset</button>
+                <button id="btn-play" disabled>▶ Play</button>
+                <button id="btn-reset" disabled>⏮ Reset</button>
                 <button type="button" id="btn-fullscreen-mode" class="fullscreen-only" aria-controls="fullscreen-mode-popup" aria-expanded="false">
                     <span id="fullscreen-mode-label">Wait for Me</span> <span aria-hidden="true">▾</span>
                 </button>
@@ -113,23 +179,43 @@
             <div class="menu-group toolbar-popup-launchers">
                 <button id="btn-practice">🎹 Practice ▾</button>
                 <button id="btn-tempo" class="collapse-to-more">♪ Tempo ▾</button>
-                <button id="btn-looper" class="collapse-to-more">🔁 Loop ▾</button>
+                <button id="btn-looper" class="collapse-to-more">🔁 Loop <span class="loop-range"></span> ▾</button>
+                <button type="button" id="btn-keyboard-toggle" aria-controls="virtual-keyboard-container">Hide keys</button>
                 <button id="btn-more">⋯ More ▾</button>
             </div>
 
-            <div class="menu-separator" aria-hidden="true"></div>
-
-            <div class="menu-group score-display">
-                <span class="windowed-score-label">Score:</span><span class="fullscreen-only">Accuracy</span>
-                <span id="live-score">100%</span>
-            </div>
         </div>
 
         <div class="menu-right">
-            <button id="btn-options">⚙ Settings</button>
+            <button type="button" id="practice-status" class="score-display" aria-label="Practice status and results" aria-describedby="review-setup live-score" popovertarget="practice-review" hidden>
+                <span><span id="session-mode"></span> · <strong id="live-score">—</strong></span>
+                <span id="session-detail"><span id="session-summary"></span><span id="session-loop" aria-hidden="true" hidden> ↻</span> ▾</span>
+            </button>
+            <button id="btn-options"><span>⚙ Settings</span><span id="toolbar-midi" data-status="offline">MIDI offline</span></button>
             <button type="button" id="btn-fullscreen-keyboard" class="fullscreen-only" aria-label="Virtual keyboard" aria-controls="virtual-keyboard-container" aria-pressed="false">Keys</button>
         </div>
     </nav>
+
+    <section popover id="practice-review" aria-labelledby="review-title">
+        <h2 id="review-title">Practice results</h2>
+        <p id="review-setup"></p>
+        <dl>
+            <div><dt>Accuracy</dt><dd id="review-accuracy">—</dd></div>
+            <div><dt>Correct</dt><dd id="review-correct">0</dd></div>
+            <div><dt>Wrong</dt><dd id="review-wrong">0</dd></div>
+            <div><dt>Missed</dt><dd id="review-missed">0</dd></div>
+        </dl>
+        <div id="review-measures" role="group" aria-labelledby="review-loop-label" hidden>
+            <span id="review-loop-label">Loop to review</span>
+            <div id="review-loop-options" class="review-loop-options"></div>
+        </div>
+        <p id="review-hint">Pause to retry.</p>
+        <div class="review-actions">
+            <button type="button" id="retry-practice">Retry</button>
+            <button type="button" id="review-history" aria-controls="practice-history">History</button>
+            <button type="button" popovertarget="practice-review" popovertargetaction="hide">Close</button>
+        </div>
+    </section>
 
     <div id="fullscreen-mode-popup" class="toolbar-popup popup-surface hidden">
         <fieldset>
@@ -175,7 +261,6 @@
                                     <button type="button" id="pdf-start-marking">Mark measures</button>
                                     <button type="button" id="pdf-start-order">Map repeats and endings</button>
                                 </div>
-                                <button type="button" id="pdf-resume-positions" hidden>Edit saved note positions…</button>
                                 <button type="button" id="pdf-attach" disabled>Attach PDF</button>
                                 <button type="button" id="pdf-create-score" hidden>Create practice score from PDF…</button>
                                 <input type="file" id="pdf-score-file" accept=".pdf,application/pdf" hidden>
@@ -183,8 +268,8 @@
                                     <legend>Practice markers</legend>
                                     <label><input id="pdf-show-boxes" type="checkbox"> Measure box and beat line</label>
                                     <button id="pdf-clear-boxes" type="button">Clear boxes…</button>
-                                    <label><input id="pdf-show-notes" type="checkbox"> Audiveris note positions</label>
-                                    <button id="pdf-clear-notes" type="button">Clear positions…</button>
+                                    <label><input id="pdf-show-notes" type="checkbox"> Precise note cursor</label>
+                                    <button id="pdf-resume-positions" type="button" aria-haspopup="dialog">Set up note cursor…</button>
                                 </fieldset>
                                 <button type="button" id="pdf-forget" hidden>Forget markings…</button>
                             </div>
@@ -194,6 +279,7 @@
                             <div class="scores-tools-list">
                                 <button type="button" id="btn-scores-export-library">Backup Library</button>
                                 <button type="button" id="btn-scores-import-library">Import Library (Merge)</button>
+                                <small class="practice-backup-note">Library backups include saved loops and personal practice history. Folder exports include only that folder’s saved loops, without history.</small>
                             </div>
                         </details>
                     </div>
@@ -203,7 +289,7 @@
 
                 <div class="scores-section scores-library">
                     <div class="scores-section-label">Library</div>
-                    <div class="setting-note">Saved in this browser only. Back up your library to protect your scores.</div>
+                    <div id="library-storage-note" class="setting-note">Saved in this browser only. Back up your library to protect your scores.</div>
                     <div class="setting-note">Add files to the selected folder (Unfiled from All Scores or Demo Scores).</div>
                     <div id="scores-status" class="setting-note" role="status" aria-live="polite"></div>
                     <div id="scores-library-list" class="scores-list-box scores-library-list">
@@ -262,9 +348,9 @@
                 <section class="info-panel-section">
                     <h3>Library &amp; Backups</h3>
                     <ul>
-                        <li>Your score library is stored in your browser. Back it up if it matters to you. If storage is unavailable, Open File and demos still work; preference changes are session-only. Restore browser storage access and retry or reload. Do not clear site data.</li>
+                        <li id="help-library-storage">Your score library is stored in your browser. Back it up if it matters to you. If storage is unavailable, Open File and demos still work; preference changes are session-only. Restore browser storage access and retry or reload. Do not clear site data.</li>
                         <li>Search title or filename within the selected folder. Song menus download saved MusicXML/MXL; folder menus export a JSON backup.</li>
-                        <li>Use <strong>Scores → Library tools → Backup Library</strong> to back up your song library. Restore a folder or library with Import Library (Merge).</li>
+                        <li><strong>Scores → Library tools → Backup Library</strong> includes saved loops and the last 50 practice attempts. Folder exports include their saved loops without personal history. Import Library (Merge) keeps local loops and merges distinct attempts.</li>
                         <li>Display offers Light, Soft Light and Dark appearance. Settings shows your version and a link to download releases.</li>
                         <li>Use <strong>Settings → Backup All Settings</strong> to save trainer preferences, connections, and LED calibration.</li>
                     </ul>
@@ -492,7 +578,7 @@
                 <button type="button" class="fullscreen-only" data-more-control="btn-practice">Practice settings</button>
                 <button type="button" class="fullscreen-only" data-more-control="btn-options">Settings</button>
                 <button type="button" id="btn-more-tempo">♪ Tempo</button>
-                <button type="button" id="btn-more-loop">🔁 Loop</button>
+                <button type="button" id="btn-more-loop">🔁 Loop <span class="loop-range"></span></button>
                 <button type="button" id="btn-more-audio">🎚 Audio / Routing</button>
                 <button type="button" id="btn-more-display">🖥 Display</button>
                 <button type="button" id="btn-more-transpose">↕ Transpose</button>
@@ -618,6 +704,12 @@
                 <div class="practice-row display-toggle-row">
                     <label><input type="checkbox" id="check-autoscroll" checked> Auto Scroll</label>
                     <label><input type="checkbox" id="check-keyboard" checked> Virtual Keyboard</label>
+                    <label id="keyboard-size-row">Key size
+                        <select id="keyboard-size">
+                            <option value="fit">Fit all keys</option>
+                            <option value="large">Large keys</option>
+                        </select>
+                    </label>
                     <label><input type="checkbox" id="check-fullscreen-on-play"> Full Screen on Play</label>
                 </div>
             </div>
@@ -797,6 +889,13 @@
                     <p id="assignment-storage" class="assignment-help" role="status" hidden></p>
                     </div>
                 </details>
+                <details id="practice-history">
+                    <summary>Practice history</summary>
+                    <p id="history-storage" role="status"></p>
+                    <p id="history-empty">Finish a score or loop with MIDI input to see it here.</p>
+                    <ol id="history-list" aria-label="Recent attempts" tabindex="0"></ol>
+                    <button type="button" id="history-clear" hidden>Clear history</button>
+                </details>
             </div>
         </fieldset>
     </div>
@@ -804,6 +903,12 @@
     <div id="looper-popup" class="toolbar-popup popup-surface hidden">
         <fieldset id="fs-looper">
             <legend>Looper</legend>
+            <div id="review-loop-actions" hidden>
+                <strong>Temporary review loop</strong>
+                <button type="button" id="save-review-loop">Save this loop</button>
+                <button type="button" id="return-review-loop">Return to previous loop</button>
+                <span role="status" id="review-loop-message"></span>
+            </div>
             <div class="loop-top-row">
                 <label id="looper-enable-row" class="looper-option-row"><input type="checkbox" id="check-looper"> Enable Loop</label>
             </div>
@@ -859,17 +964,23 @@
         <div id="music-area" role="region" aria-label="Digital notation" tabindex="0">
           <section id="score-empty-state" class="score-empty-state" aria-labelledby="score-empty-title">
             <div class="score-empty-content">
-              <span class="score-empty-icon" aria-hidden="true">🎹</span>
-              <h2 id="score-empty-title">Load a score to begin</h2>
-              <p class="score-empty-lead">Drop a score here, or choose a file or demo from <strong>Scores</strong>.</p>
-              <div class="score-empty-details">
-                <p>MusicXML / MXL recommended. MIDI also supported.</p>
-                <p>Open a PDF to see practice score and attachment options.</p>
+              <div class="welcome-name">Piano Trainer Studio</div>
+              <h2 id="score-empty-title">Start practicing</h2>
+              <p class="score-empty-lead">Open a score or learn a melody with a demo.</p>
+              <div class="welcome-actions">
+                <button type="button" id="welcome-open">Open score or PDF</button>
+                <button type="button" id="welcome-demo">Try a demo</button>
               </div>
-              <p class="score-empty-related">
-                For fretted instruments, try <a href="https://ztbishop.github.io/guitar-trainer-studio/" target="_blank" rel="noopener noreferrer">Guitar Trainer Studio</a>.<br>
-                Open Guitar Pro, MusicXML, or MIDI files, and sync scores or PDFs to audio or video.
-              </p>
+              <p class="score-empty-details">Drop a score here. MusicXML and MXL work best. MIDI and PDF are also supported.</p>
+              <p class="welcome-guitar">Play a stringed instrument or need multimedia sync? Try&nbsp;<a href="https://ztbishop.github.io/guitar-trainer-studio/" target="_blank" rel="noopener noreferrer">Guitar Trainer Studio</a>.</p>
+              <section id="recent-scores" aria-labelledby="recent-title" hidden>
+                <h3 id="recent-title">Recently opened</h3>
+                <div id="recent-list"></div>
+              </section>
+              <div class="welcome-links">
+                <button type="button" id="welcome-midi">Set up a MIDI keyboard</button>
+                <button type="button" id="welcome-guide">Quick start</button>
+              </div>
             </div>
           </section>
           <div id="canvas-wrapper">
@@ -884,12 +995,14 @@
         <section id="pdf-view" aria-label="Companion PDF" hidden></section>
     </div>
 
-    <script type="module" src="js/pdf-companion.js"></script>
     <div id="trainer-bottom-stack">
         <div id="virtual-keyboard-container" class="hidden">
+            <button id="keys-lower" type="button" aria-label="Show lower keys" hidden>‹</button>
             <div id="virtual-keyboard"></div>
+            <button id="keys-higher" type="button" aria-label="Show higher keys" hidden>›</button>
         </div>
     </div>
+    <div id="piano-loading" role="status" hidden></div>
 
     <div id="led-calibration-panel" class="hidden">
         <div class="led-calibration-header">
@@ -912,34 +1025,5 @@
         </div>
         <input type="file" id="input-led-calibration-import" accept=".json,application/json" class="hidden">
     </div>
-
-    <script>document.write('<script src="js/server-api.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/storage.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/trainer-state.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/transpose/transpose-engine.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/transpose/transpose-ui.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/toolbar-ui.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/content-fingerprint.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/library-pdf.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/score-library.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/server-library.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/scores-ui.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/led.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/midi.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/gpx-pickup.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/midi-import.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/feedback-engine.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/feedback-debug.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/trainer-timing.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/hand-assignment.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/score-expression-source.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/score-expression.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/speed-trainer.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/trainer-core.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/numeric-controls.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/appearance.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-
-    <script>document.write('<script src="js/practice-history.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
-    <script>document.write('<script src="js/studio.js?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__ || 'dev') + '"><\/script>');</script>
 </body>
 </html>

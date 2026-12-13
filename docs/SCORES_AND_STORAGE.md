@@ -17,7 +17,7 @@ Accepted extension does not guarantee conversion compatibility. Converted MIDI d
 
 For GP6 `.gpx` files, `js/gpx-pickup.js` reads the opening anacrusis flag and measures the longest written voice across parts before webmscore takes ownership of the file buffer. The importer trims converter padding to that length and numbers the implicit opening measure 0. If the source rhythm cannot be established, or trimming would remove a sounding note, the importer uses the ordinary conversion. A library entry stores the resulting MusicXML. Correcting an older conversion requires the original GPX.
 
-`loadScoreIntoApp()` stops old playback, resets speed to 100% unless preserving transpose state, clones original/render sources, obtains canonical and current expression XML, loads OSMD, binds expression metadata, renders, initializes score UI and assignments, restores the loop, invalidates preview, and updates current-score metadata. A library open also updates its recent-open timestamp.
+`loadScoreIntoApp()` prepares original and render sources, loads OSMD and binds expression metadata. When replacing a score, it keeps the live renderer until the new sheet can be engraved at the destination width. A load or engraving failure leaves the prior iterator, results and PDF available. Successful replacement stops old playback and resets speed to 100% unless preserving transpose state. The loader initializes the score UI and assignments, resets the cursor, invalidates preview, and updates current-score metadata. It restores [saved score loops](#saved-score-loops) after initializing the score identity. A library open also updates its recent-open timestamp.
 
 Canonical MXL XML preparation for assignment/transpose reads ZIP entries and container metadata, supports stored/deflated entries through `DecompressionStream`, and falls back to converter export if needed. This fallback supports assignment/transposition only; ordinary OSMD rendering still uses original MXL. If canonical XML cannot be obtained, ordinary rendering may work while voice metadata/transpose are limited. See the review for empty-source assignment identity risk.
 
@@ -29,41 +29,62 @@ Direct Open is temporary. Add File(s) uses the selected user folder, or Unfiled 
 
 The Current score area identifies the loaded score independently of search/folder selection. It shows Saved, Demo (not saved), or Not saved to library. Equality uses exact XML text or binary bytes, never filenames or converter-normalized MXL. Existing duplicates and starter copies are not removed. A retained library ID alone is insufficient after transposition.
 
-Save to Library creates a new record only if the exact current content is not already saved. An attached PDF can be added to or replaced on the matching entry. When intentional copies exist, an open library entry takes precedence. Save a copy creates a separate record. Title and folder selection for new entries use modal dialogs with cancellation. The save captures the current score and attachment before opening the dialogs.
+**Save to Library** creates a new record only if the exact current music is not already saved. **Save a copy** creates a separate record. Title and folder selection for new entries use modal dialogs with cancellation. The save captures the current score and attachment before opening the dialogs.
+
+When attaching a PDF, an exact match to the open library entry takes precedence. If you opened a file directly and several library copies match its music, choose the destination by folder, title and existing PDF. **Replace PDF** replaces the named entry’s PDF, markings and repeat assignments. **Save a copy** preserves the existing edition. Cancel or Escape leaves the library unchanged. The write transaction rechecks the selected entry and rejects the update if its music, title, folder or PDF data changed while the dialog was open. This confirmation applies to manual saves. The [existing autosave for markings on a bound PDF](COMPANION_PDF.md#save-and-reopen-a-marked-pdf) continues during editing.
 
 Transpose starts from `currentScoreOriginalData` every time. Saving the current transposed score stores the transformed data; reopening that saved record treats it as its own source. The record does not retain a separate full original/transpose history. See [Rendering and transpose](RENDERING_AND_TRANSPOSE.md).
 
 ## Library schema
 
-The `pianoTrainerLibrary` database upgrades in place to schema version 2. IDs use `crypto.randomUUID()` when available, with a timestamp/random fallback.
+The `pianoTrainerLibrary` database upgrades in place to schema version 3. The first open builds the catalog one score at a time in the upgrade transaction. Large libraries can take longer on this first open. If an older tab blocks the upgrade, close it and retry. IDs use `crypto.randomUUID()` when available, with a timestamp/random fallback.
 
 | Store | Fields | Indexes |
 | --- | --- | --- |
 | `folders` | `id`, `name`, `createdAt`, `updatedAt` | `by_name` |
+| `catalog` | ID, title, folder, filename/type, updated and last-opened dates, source comparison key | `by_lastOpenedAt` |
 | `scores` | Score identity, title, folder, filename/type, raw data, timestamps and optional `pdf` descriptor (hash, filename, page count, measure boxes, Audiveris positions, marker visibility and visit mapping) | `by_folderId`, `by_lastOpenedAt`, `by_title`, `pdfHash` |
 | `pdfs` | Content hash and original PDF bytes | Primary key `hash` |
 
-The library checks byte equality when reusing a hash. Replacing a PDF or deleting scores checks remaining references in the same write transaction. Mapping edits update only the score record and check its attachment hash.
+The library checks byte equality when reusing a hash. Replacing a PDF or deleting scores checks remaining references in the same write transaction. Mapping edits check the attachment hash and update the score and catalog together. **Backup Library** waits for pending marking saves and warns if unsaved PDF changes would be omitted. Cancel and use **Save to Library** to include them.
 
 `ScoreLibrary.transaction()` owns IndexedDB transaction completion/errors. It preserves the original request failure and waits for abort/rollback before reporting failure; failed database opens may be retried. Keep asynchronous work such as conversion outside an active write transaction; queue IDB requests through the existing transaction pattern.
 
-Folder/score lists are loaded and sorted in JavaScript. Recent scores are selected by last-opened time. UI folder IDs `__all__` and `__unfiled__` represent views; real unfiled records have `folderId: null`. Multi-select move/delete and folder-with-scores deletion are explicit operations; ordinary `deleteFolder()` requires an empty folder.
+Recent scores use a descending cursor over the catalog's `by_lastOpenedAt` index. Opening a recent entry reads the current record by ID through the same guarded loader used in Scores. The drawer sorts folders and catalog entries. The source key narrows saved-status candidates for exact comparison. Searching reads uncached sources in batches of 50 within the selected folder to include embedded titles. Keep catalog writes and deletes in the same transaction as their scores. Backups omit the derived catalog and rebuild its entries on import.
+
+Resizing rebuilds the lists only when the open drawer crosses the 900-pixel layout breakpoint. UI folder IDs `__all__` and `__unfiled__` represent views. Real unfiled records have `folderId: null`.
+
+Scores displays up to 50 songs at a time. **Previous**, **Next** and the range selector switch pages without another database read. Changing the search or folder starts at the first page. **Manage scores** keeps selections across pages. **Select All** applies to every matching score in the folder, including matches on other pages. Its count shows the scope when results span pages. **Manage folders** keeps the selected row in view while you choose individual entries. Multi-select move/delete and folder-with-scores deletion are explicit operations. Ordinary `deleteFolder()` requires an empty folder.
 
 Bundled demos are read from `assets/Starter_Scores.json` (17 scores) into a session cache and displayed in a permanent `__demos__` system folder at the bottom. They are never inserted into IndexedDB, included in All Scores/backups, renamed, moved, or deleted. Save to Library creates an ordinary editable copy. Existing starter folders/scores and the obsolete `pt_starterLibraryImported_v1` flag are left untouched; automatic starter seeding is removed. The appended **Expressive Playback Demo** is an original eight-measure comparison study; its listening guide is in [MIDI/audio](MIDI_AUDIO_LED.md#expression-comparison-demo). Preserve existing demo array order because runtime demo IDs use the array index.
 
-Search filters the active folder by saved title, filename, and embedded MusicXML work/movement titles, case-insensitively. `scores-ui.js` caches extracted titles for the session; failed metadata extraction falls back to title/filename search and never prevents opening the original MXL. No stored title or raw data is rewritten.
+Search filters the active folder by saved title, filename, and embedded MusicXML work/movement titles, case-insensitively. `scores-ui.js` extracts embedded titles for the active folder on demand when you enter a search and caches them for the session. Failed metadata extraction falls back to title/filename search and never prevents opening the original MXL. No stored title or raw data is rewritten.
 
 Song menus download saved MusicXML or MXL. Folder exports include the selected folder, its scores and their referenced PDFs. Both full and folder backups use the same merge preview.
+
+## Practice history
+
+The newest 50 [completed MIDI attempts](UI_CONTROLS.md#practice-history) across all scores share the localStorage key `pts.practiceHistory.v1` on this browser origin. New summaries include the original score fingerprint when available, practiced hands and up to three final review measure numbers after grading corrections. The recorder assigns an attempt UUID when the browser supports it. No raw notes, MIDI events, recordings or score files are stored in history. Clearing history leaves the library, recent scores and saved loops intact.
+
+Malformed entries are ignored. If access is denied or a write fails, new results stay in this tab's memory until reload or close. The section warns when changes are temporary. If deletion is blocked, earlier saved entries can reappear when storage is accessible again.
 
 ## Backups and restore semantics
 
 | Backup | Format | Restore behavior |
 | --- | --- | --- |
 | Score library | Version 1 for score-only exports. Version 2 adds per-score PDF descriptors and a `pdfs` array with one base64 payload per referenced hash. | Both versions use the identity-aware merge preview. Matched scores receive missing PDFs and preserve existing attachments. |
-| Settings | `{version: 1, exportedAt, appVersion, settings}` with global preferences, fingerprinted hand assignments and score loops | Snapshots affected keys, writes supported entries and removes omitted resettable preferences, sets the first-run marker, and reloads only on success. Attempts rollback on failure. Web Storage cannot guarantee atomicity if access is revoked during rollback. |
+| Settings | `{version: 1, exportedAt, appVersion, settings}`; supported localStorage values, hand assignments and saved score loops | Snapshots affected keys, writes supported entries and removes omitted resettable preferences, sets the first-run marker, and reloads only on success. Attempts rollback on failure. Web Storage cannot guarantee atomicity if access is revoked during rollback. Existing score-specific entries absent from the backup remain. |
 | LED calibration | Dedicated calibration JSON export/import in `led.js` | Applies calibration separately from songs; inspect calibration validation when changing its format. |
 
 Both a library backup and settings backup are needed for a fuller move to a new browser/origin. Neither is a backup of source code, releases, or external analytics. Library backups validate version, unique IDs, folder references, metadata and text/binary payload structure before any write. Unsupported versions or malformed records reject the entire import. Settings backup validation follows the separate rules below.
+
+### Practice data in library transfers
+
+Both library versions support an optional `practice` section. A full backup includes persisted loops for the exported music and up to 50 personal summaries across all scores, including completed attempts pending a deferred write. This can include titles from outside the library. Folder exports contain only saved loops for the folder's music and omit all history. Settings backup still includes saved loops independently.
+
+On import, Piano computes the original score identity from each referenced score's source, including extracted MXL XML when available. It checks the supplied identity and validates loop bounds before deriving the local preference key. Copies sharing a fingerprint share one loop. An existing local preference wins, even when disabled. Newly restored loops take effect when reopening the score.
+
+The merge preview counts additions and skipped records. After the score transaction succeeds, the importer checks local data again, adds missing loops and merges validated summaries by exact equality, keeping the newest 50. Different attempt IDs or timestamps preserve identical performances. History refreshes immediately. Malformed optional records are skipped. If storage fails, the report distinguishes unavailable loops and session-only history. A successful library import stands. Backups without practice data leave existing practice data alone.
 
 ### Settings backup validation and compatibility
 
@@ -72,6 +93,14 @@ Both a library backup and settings backup are needed for a fuller move to a new 
 Global values are checked against the supported enums, integer control ranges and boolean/text types. Older string values and numeric/boolean primitives are accepted for their appropriate settings; they normalize to storage strings. Legacy null entries count as absent. Unknown/obsolete keys are ignored and never written. LED calibration must be JSON object text mapping MIDI notes 0–127 to integer offsets -40–40. Fingerprinted hand assignments must be JSON object text with supported staff/voice modes, roles, positive staff IDs, paired part/voice identities and a boolean accompaniment flag when present. Optional assignment fields remain supported for older data. Invalid known content is not silently clamped or partially imported.
 
 Score loops store a boolean enabled flag and two ordered, positive integer measure numbers. Settings imports replace loop entries included in the backup and retain omitted loops, hand assignments and unrelated keys. They remove omitted resettable global preferences. Scores and folders are untouched. Validation errors cause zero writes. Storage failures during commit use the existing snapshot/rollback path with an explicit warning if rollback itself fails. File read or parse failures stop the import before reload. Export keeps version 1 and preserves stored values. See [isolated validation checks](DEVELOPMENT.md#settings-backup-validation-checks).
+
+### Saved score loops
+
+The app remembers the Loop switch and measure range for each original score. Turning Loop off keeps the selected measures. Reopening a score with Loop enabled moves the cursor to the saved start. A score without a saved loop opens with Loop off and the full range selected.
+
+While trying a [review loop](UI_CONTROLS.md#menu-organization-and-status), range edits and switch changes remain temporary until **Save this loop**. Both backup types read the persisted preference. The range recorded in a completed attempt describes that performance and never sets a saved loop on restore.
+
+Saved loops use the same content fingerprint as hand assignments, so renames and temporary transposition keep the same loop. Identical copies also share a loop. The [signed-in version](SERVER_STORAGE.md) saves loops in the account. Settings backups include the enabled flag and ordered positive bounds. An older backup or Reset Settings leaves existing score-local loops in place.
 
 ### Library merge identity and preview
 
@@ -87,7 +116,7 @@ Use disposable data and backups for restore/deletion tests. Never clear the user
 
 ## Preferences and lifecycle
 
-`RESETTABLE_PREFERENCE_KEYS` is the canonical global settings allowlist. Key families cover device IDs/names/channels, piano size, audio/MIDI routing, volumes, UI display, debug, LED transport/brightness/calibration, and trainer/metronome options. Do not infer active persistence from a declared key alone.
+`RESETTABLE_PREFERENCE_KEYS` is the canonical global settings allowlist. Key families cover device IDs/names/channels, piano size, audio/MIDI routing, volumes, UI display, debug, LED transport/brightness/calibration, and trainer/metronome options. The display preference `pt_keyboardSize` accepts `fit` (default) or `large`. It leaves the physical piano range unchanged and can be omitted in older backups.
 
 - `seedFirstRunDefaults()` uses `pt_firstRunInit_20260321`; imports set the persistent first-run marker; the legacy session skip marker remains readable for compatibility.
 - Input velocity and live low-latency monitoring are explicitly forced on at startup, even though legacy storage keys exist.
@@ -98,12 +127,6 @@ Use disposable data and backups for restore/deletion tests. Never clear the user
 - IndexedDB remains a persistent-only library: failures never become an empty replacement database or a fake successful save. The drawer offers Retry library and bundled demos; direct Open File remains available. Saved status is unknown while reads fail, and a failed recent-open timestamp does not prevent score rendering.
 
 There is no cross-origin/browser/device cloud sync. Hostname, scheme, and port define storage identity. A different Live Server port can appear to lose songs while leaving them in the previous origin.
-
-## Saved score loops
-
-Each score remembers whether Loop is enabled and its beginning and ending measures, even when Loop is off. Reopening an enabled loop positions the cursor at the beginning measure. A score without saved settings opens with Loop off and the full score selected.
-
-Loop settings use the [original-score fingerprint](#handvoice-roles), so matching source copies share a loop and transposing a score in place keeps its loop. Static hosting saves loops in the browser. The self-hosted app saves them in the signed-in account. Settings backups include loops.
 
 ## Hand/voice roles
 
