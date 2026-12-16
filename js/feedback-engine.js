@@ -44,11 +44,17 @@ function scoreRenderWidthChanged() {
 }
 
 function refreshExpectedNoteAnchors() {
-    for (const expected of AppState.expectedNotes) {
-        if (!expected.sourceNotes) continue;
-        expected.anchors = [...new Set(expected.sourceNotes.map(note =>
-            GeometryEngine.getNoteAnchor(note, expected.mIdx, expected.staffId - 1)).filter(Boolean))];
+    function refresh(expected) {
+        if (!expected.sourceNotes) return;
+        expected.anchors = [...new Set(expected.sourceNotes.map(note => {
+            const staffId = expected.sourceStaffIds?.get(note) ?? expected.staffId;
+            return GeometryEngine.getNoteAnchor(note, expected.mIdx, staffId - 1);
+        }).filter(Boolean))];
         expected.anchor = expected.anchors[0] || null;
+    }
+    for (const expected of AppState.expectedNotes) {
+        refresh(expected);
+        if (expected.tabCopy) refresh(expected.tabCopy);
     }
 }
 
@@ -57,8 +63,30 @@ function renderScoreAndRefreshGeometry(afterLayout) {
     refreshRenderedGeometry(engraveScore(), afterLayout);
 }
 
+// In the PianoXML Musette, OSMD splits an italic phrase and its closing
+// parenthesis across lines, then appends the footer. Change only the display
+// label so the original MXL and the identity of saved copies stay intact.
+function formatMusetteCredits(width) {
+    const sheet = osmd.Sheet;
+    if (sheet?.TitleString !== 'Musette in D') return;
+    const original = 'BWV Anh 126 (\nAnna Magdelena Bach Notebook\n)\nPublic Domain (PianoXML typeset)';
+    const subtitle = 'BWV Anh. 126\nAnna Magdalena Bach Notebook\nPublic Domain (PianoXML typeset)';
+    if (sheet.SubtitleString === original) sheet.SubtitleString = subtitle;
+    else if (sheet.SubtitleString !== subtitle) return;
+
+    // Fit the longest line and the right-aligned composer in a narrow pane.
+    // Use absolute sizes so repeated zoom changes never accumulate spacing.
+    const rules = osmd.EngravingRules;
+    const scale = Math.min(1, width / (24 * GeometryEngine.unitsToPx * osmd.zoom));
+    rules.SheetTitleHeight = 4 * scale;
+    rules.SheetSubtitleHeight = 1.5 * scale;
+    rules.SheetComposerHeight = 1.8 * scale;
+    rules.TitleBottomDistance = 1 + 2 * rules.SheetSubtitleHeight;
+}
+
 function engraveScore() {
     const width = document.getElementById('osmd-container')?.offsetWidth;
+    formatMusetteCredits(width);
     if (osmd.EngravingRules.NewSystemAtXMLNewSystemAttribute) renderAuthoredSystems(width);
     else osmd.render();
     return width;
@@ -66,12 +94,15 @@ function engraveScore() {
 
 function refreshRenderedGeometry(width, afterLayout) {
     reuseCursorImage(osmd.cursor);
+    window.InstrumentVisibility?.prepareCursor(osmd);
     lastRenderedScoreWidth = width;
     GeometryEngine.invalidate();
     // Refresh geometry only: rebuilding targets would reset hits and consume reservations.
     refreshExpectedNoteAnchors();
+    window.HandPreview?.refresh();
     afterLayout?.();
     renderFeedbackOverlay();
+    GeometryEngine.renderMeasureHighlight(AppState.currentExpectedContext?.measureIndex ?? osmd.cursor?.Iterator?.CurrentMeasureIndex);
     GeometryEngine.renderLooper();
     if (window.FeedbackDebug?.renderStickyDebug) {
         window.FeedbackDebug.renderStickyDebug();
@@ -129,11 +160,15 @@ const GeometryEngine = {
     noteAnchorCache: new WeakMap(),
     anchorSources: new WeakMap(),
     measureBoxCache: new Map(),
+    displayedMeasure: null,
+    measureHighlight: null,
     liveFeedbackNodes: new Map(),
 
     invalidate() {
         this.noteAnchorCache = new WeakMap();
         this.measureBoxCache.clear();
+        this.measureHighlight?.remove();
+        this.measureHighlight = null;
         this.clearSvgFeedback();
         this.clearSvgLooper();
         try { window.FeedbackDebug?.clearNoteheadComparisons?.(); } catch (e) {}
@@ -619,7 +654,7 @@ const GeometryEngine = {
         const key = `${measureIndex}|${staffIndex}`;
         if (this.measureBoxCache.has(key)) return this.measureBoxCache.get(key);
 
-        const measure = osmd?.GraphicSheet?.MeasureList?.[measureIndex]?.[staffIndex];
+        const measure = visibleSystemMeasure(measureIndex, staffIndex);
         if (!measure?.ParentStaffLine) return null;
 
         const sys = measure.ParentStaffLine.ParentMusicSystem;
@@ -643,6 +678,31 @@ const GeometryEngine = {
         return box;
     },
 
+    // Remember the visible bar even when the tint is off. During Wait the
+    // playback iterator can already point at the following bar.
+    renderMeasureHighlight(index = this.displayedMeasure) {
+        if (index === this.displayedMeasure && this.measureHighlight && AppState.measureHighlightEnabled) return;
+        this.displayedMeasure = index;
+        const box = AppState.measureHighlightEnabled && Number.isInteger(index) && this.getMeasureBox(index);
+        if (!box) {
+            this.measureHighlight?.remove();
+            this.measureHighlight = null;
+            return;
+        }
+        if (!this.measureHighlight) {
+            const svg = this.getSvg();
+            if (!svg) return;
+            const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            rect.id = 'pt-measure-highlight';
+            rect.setAttribute('pointer-events', 'none');
+            rect.setAttribute('aria-hidden', 'true');
+            rect.setAttribute('fill', 'rgb(61 164 226 / 13%)');
+            svg.prepend(rect);
+            this.measureHighlight = rect;
+        }
+        for (const key of ['x', 'y', 'width', 'height']) this.measureHighlight.setAttribute(key, box[key]);
+    },
+
     drawFeedbackMarker(anchor, isCorrect, group = this.getFeedbackGroup()) {
         if (!AppState.feedbackEnabled || !anchor) return;
         if (!group) return;
@@ -661,6 +721,7 @@ const GeometryEngine = {
 
     drawStoredFeedbackMarker(marker, group) {
         if (!marker?.anchor) return;
+        if (osmd.Sheet?.Staves?.[marker.staffIndex]?.ParentInstrument?.Visible === false) return;
         const node = this.drawFeedbackMarker(marker.anchor, !!marker.isCorrect, group);
         if (AppState.isPlaying && node) this.liveFeedbackNodes.set(marker, node);
     },
@@ -708,6 +769,14 @@ const GeometryEngine = {
     }
 };
 
+// OSMD keeps the previous staff line on a hidden measure. Using that
+// detached line would offset measure shading, loop brackets and click targets.
+function visibleSystemMeasure(measureIndex, staffIndex = 0) {
+    const row = osmd?.GraphicSheet?.MeasureList?.[measureIndex];
+    const visible = measure => measure?.ParentStaffLine && measure.ParentStaff?.isVisible?.() !== false;
+    return visible(row?.[staffIndex]) ? row[staffIndex] : row?.find(visible);
+}
+
 function renderLooper() {
     GeometryEngine.renderLooper();
     window.CompanionPDF?.loopChanged();
@@ -721,6 +790,7 @@ function enforceLooperBounds(followStart = false) {
     const current = osmd.cursor.Iterator.CurrentMeasureIndex + 1;
     
     if (followStart || current < minLoop || current > maxLoop) {
+        AppState.resumePending = false;
         osmd.cursor.reset();
         while (!osmd.cursor.Iterator.EndReached && osmd.cursor.Iterator.CurrentMeasureIndex < minLoop - 1) {
             osmd.cursor.Iterator.moveToNext();
@@ -736,6 +806,10 @@ function enforceLooperBounds(followStart = false) {
 // ==========================================
 function handleAutoScroll(revealPdf = false, revealMeasure = revealPdf) {
     const iterator = osmd.cursor?.Iterator;
+    // Seeks, resets and loop count-ins can move the cursor outside playback.
+    if (!AppState.isPlaying || !AppState.currentExpectedContext || AppState.currentExpectedContext.loopBoundary) {
+        GeometryEngine.renderMeasureHighlight(iterator?.CurrentMeasureIndex);
+    }
     if (window.CompanionPDF?.position(iterator, revealPdf)) return;
     scrollNotationToCursor(iterator?.CurrentMeasureIndex, revealMeasure || iterator?.JumpOccurred);
 }
@@ -748,7 +822,7 @@ function fullscreenSystemTop(area, paneRect, measureIndex, top, bottom, force) {
         return top;
     }
 
-    const system = osmd.GraphicSheet?.MeasureList?.[measureIndex]?.[0]?.ParentStaffLine?.ParentMusicSystem;
+    const system = visibleSystemMeasure(measureIndex)?.ParentStaffLine?.ParentMusicSystem;
     const changedSystem = system !== lastFullscreenSystem;
     lastFullscreenSystem = system;
     // Let the player pan within the current system while both staves remain visible.
@@ -1000,6 +1074,7 @@ function renderFeedbackOverlay({ newBeat = false, iterator } = {}) {
     const measureWindow = AppState.feedbackMeasureWindow;
     if (iterator) {
         const measure = iterator.CurrentMeasureIndex;
+        GeometryEngine.renderMeasureHighlight(measure);
         const time = iterator.CurrentEnrolledTimestamp?.RealValue;
         // A one-bar repeat starts another visit at the same printed measure.
         if (!measureWindow || measureWindow.measure !== measure || (iterator.JumpOccurred && measureWindow.visitStart !== time)) {
@@ -1113,7 +1188,7 @@ function drawFeedbackNote(midi, isCorrect, targetStaffId, forceMIdx = null, anch
     });
 }
 
-// Unison targets keep their existing matching identity and every cached note anchor.
+// A single hit can paint several distinct noteheads, even on different staves.
 function drawExpectedNoteFeedback(expected, isCorrect, measureIndex = expected.mIdx) {
     const anchors = expected.anchors?.length ? expected.anchors : [expected.anchor];
     const painted = new Set();
@@ -1121,8 +1196,10 @@ function drawExpectedNoteFeedback(expected, isCorrect, measureIndex = expected.m
         const key = anchor ? `${anchor.x}|${anchor.y}` : 'fallback';
         if (painted.has(key)) continue; // Shared glyph: avoid stacking marker opacity.
         painted.add(key);
-        drawFeedbackNote(expected.midi, isCorrect, expected.staffId, measureIndex, anchor);
+        const staffId = anchor?.staffIndex != null ? anchor.staffIndex + 1 : expected.staffId;
+        drawFeedbackNote(expected.midi, isCorrect, staffId, measureIndex, anchor);
     }
+    if (expected.tabCopy) drawExpectedNoteFeedback(expected.tabCopy, isCorrect, measureIndex);
 }
 
 function getCursorSvgX() {
@@ -1218,7 +1295,7 @@ function getCombinedTieLength(note) {
             total += current.Length.RealValue;
         }
 
-        const tie = current.NoteTie;
+        const tie = ScoreTies.get(current);
         if (!tie) break;
 
         // OSMD shares one ordered Notes array across the entire chain. Picking
@@ -1241,6 +1318,22 @@ function getCombinedTieLength(note) {
     return total || (note.Length?.RealValue ?? 0);
 }
 
+// OSMD stores <notehead>none</notehead> as a Notehead object. A missing
+// shape is a normal default head, not an explicit request to hide it.
+function hasHiddenNotehead(note) {
+    const head = note.Notehead;
+    return note.PrintObject === false || head === 'none' ||
+        (head?.Shape != null && head.Shape === globalThis.opensheetmusicdisplay?.NoteHeadShape?.NONE);
+}
+
+function isHiddenOrCueNote(note) {
+    return hasHiddenNotehead(note) || note.IsCueNote === true || note.isCueNote === true;
+}
+
+function isPlaybackOnlyNote(note) {
+    return note.IsGraceNote === true || isHiddenOrCueNote(note);
+}
+
 function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimestamp = null) {
     AppState.expectedNotes = [];
     AppState.visualNotesToStart = [];
@@ -1257,18 +1350,10 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
         const isLH = handRole === 'left';
         const isPracticingThisHand = (isRH && AppState.practice.right) || (isLH && AppState.practice.left);
 
-        if (isPracticingThisHand) {
-                const isInvisibleCue =
-                    n.Notehead === 'none' ||
-                    n.PrintObject === false ||
-                    n.isCueNote === true;
-
-                if (isInvisibleCue) {
-                    return;
-                }
-
+        if (isPracticingThisHand && !isPlaybackOnlyNote(n)) {
                 if (!n.isRest()) {
-                    const isTieContinuation = n.NoteTie && n.NoteTie.StartNote !== n;
+                    const tie = ScoreTies.get(n);
+                    const isTieContinuation = tie && tie.StartNote !== n;
 
                     if (!isTieContinuation) {
                         const midi = n.halfTone + 12;
@@ -1281,7 +1366,7 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
                             return;
                         }
 
-                        const combinedLength = (n.NoteTie && n.NoteTie.StartNote === n)
+                        const combinedLength = (tie && tie.StartNote === n)
                             ? getCombinedTieLength(n)
                             : n.Length.RealValue;
 
@@ -1345,6 +1430,22 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
         }
     }));
 
+    // Merge only after hand filtering. Either hand can still practice a shared
+    // pitch alone. Retain every original note for resume, ornaments and feedback.
+    HandAssignment.mergePracticeUnisons?.(mergedExpected, (target, other) => {
+        if (target.staffId !== other.staffId) {
+            target.sourceStaffIds ??= new Map();
+            for (const note of other.sourceNotes) target.sourceStaffIds.set(note, other.staffId);
+        }
+        target.sourceNotes.push(...other.sourceNotes);
+        target.anchors.push(...other.anchors);
+        target.anchor ??= other.anchor;
+    }, (note, tab) => { note.tabCopy = tab; });
+    HandAssignment.mergePracticeUnisons?.(mergedVisuals, (note, other) => {
+        note.durationMs = Math.max(note.durationMs, other.durationMs);
+        if (Number.isFinite(other.endTimestamp)) note.endTimestamp = Math.max(note.endTimestamp, other.endTimestamp);
+    });
+    HandAssignment.mergePracticeUnisons?.(mergedOutOfRange);
     AppState.expectedNotes = Array.from(mergedExpected.values());
     AppState.visualNotesToStart = Array.from(mergedVisuals.values());
     AppState.outOfRangeCurrentNotes = Array.from(mergedOutOfRange.values());

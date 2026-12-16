@@ -5,7 +5,8 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY assets ./assets
 COPY js ./js
 COPY server ./server
-COPY index.html style.css site.webmanifest version.json quick-start.html service-worker.js LICENSE ./
+COPY docs ./docs
+COPY README.html README.md index.html style.css site.webmanifest version.json quick-start.html service-worker.js LICENSE ./
 USER node
 ENV NODE_ENV=production PIANO_DATA_DIR=/data
 CMD ["node", "server/index.mjs"]

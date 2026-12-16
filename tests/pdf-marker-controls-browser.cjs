@@ -48,8 +48,13 @@ async function main() {
     async function clear(kind, accept=true) {
       await menu();
       p.once('dialog',d=>accept?d.accept():d.dismiss());
-      if (kind==='notes') await p.locator('#pdf-resume-positions').click();
+      assert(await p.locator('#pdf-menu #pdf-clear-'+kind).isVisible());
       await p.locator('#pdf-clear-'+kind).click();
+      assert(await p.locator('#pdf-start-marking').isVisible());
+      if (accept) {
+        assert(await p.locator('#pdf-tools').isHidden());
+        assert(await p.locator('#pdf-clear-'+kind).isDisabled());
+      }
     }
     async function play() {
       if (await p.locator('#scores-panel').isVisible()) await p.locator('#btn-scores').click();
@@ -179,9 +184,11 @@ async function main() {
       await field('clear').click();
       await field('picture').click();
       assert.equal(await field('bar').inputValue(),'2','placing the missing point advances to the next measure');
+      assert.match(await field('placed').innerText(),/Marked measure 1, attack 1\. 1 left\./);
       await expectPitches(['D4']);
       await field('picture').click();
       assert.equal(await field('bar').inputValue(),'2','the last correction stays selected');
+      assert.match(await field('placed').innerText(),/Marked measure 2, attack 1\. All placed\./);
       assert(await field('missing').isDisabled());
       await field('cancel').click();
       assert.deepEqual(await snapshot(),initial,'cancel discards the entire correction pass');
@@ -247,12 +254,18 @@ async function main() {
     assert.equal(cursorStyle[0],'rgba(77, 174, 234, 0.4)');
     assert.match(cursorStyle[1],/linear-gradient/);
     await menu();
-    const bounds = () => p.locator('.active-event[data-printed-position]').boundingBox();
+    const center = async locator => {
+      const r = await locator.boundingBox();
+      assert(r.width>0 && r.width<30,'One compact mark per printed chord');
+      return r.x+r.width/2;
+    };
+    const bounds = () => center(p.locator('.active-event[data-printed-position]'));
     const first = await bounds();
     const combinations = [[true,true],[false,true],[false,false],[true,false]];
     async function setMarkers(box, notes) {
       await menu();
-      await p.getByRole('checkbox',{name:'Measure box and beat line',exact:true}).setChecked(box);
+      await p.getByRole('checkbox',{name:'Measure box',exact:true}).setChecked(box);
+      assert.equal(await p.locator('#pdf-show-beats').isDisabled(),!box);
       await p.locator('#pdf-show-notes').setChecked(notes);
     }
     function activeMarkers() {
@@ -270,8 +283,14 @@ async function main() {
     for (const [box,notes] of combinations) {
       await setMarkers(box,notes);
       assert.deepEqual(await activeMarkers(),{box,line:box,cursor:notes});
-      if (notes) assert.equal((await bounds()).x,first.x);
+      if (box || notes) assert(Math.abs(await center(p.locator('.pdf-beat-mark.active-event'))-first)<.1);
     }
+    const beats = p.locator('#pdf-show-beats');
+    await beats.uncheck();
+    assert.deepEqual(await activeMarkers(),{box:true,line:false,cursor:false});
+    await setMarkers(true,true);
+    assert.deepEqual(await activeMarkers(),{box:true,line:false,cursor:true});
+    await beats.check();
     // Grade a clean beat and a beat with a wrong input. Toggle the same stored result
     // through all four combinations, including the separate paused mistake overlay.
     for (const wrong of [false,true]) {
@@ -289,13 +308,21 @@ async function main() {
       for (const [box,notes] of combinations) {
         await setMarkers(box,notes);
         assert.equal(await result.isVisible(),box);
+        if (box) assert(Math.abs(await center(result)-first)<.1);
       }
+      await beats.uncheck();
+      assert(!await result.isVisible());
+      await beats.check();
+      assert(await result.isVisible());
       if (wrong) {
         await p.locator('#btn-play').click();
         for (const [box,notes] of combinations) {
           await setMarkers(box,notes);
           assert.equal(await result.isVisible(),box);
+          if (box) assert(Math.abs(await center(result)-first)<.1);
         }
+        await beats.uncheck();
+        assert(!await result.isVisible());
       }
       assert.deepEqual(await p.evaluate(()=>({...AppState.score})),grade);
       await p.locator('#btn-reset').click();
@@ -314,6 +341,8 @@ async function main() {
     assert.deepEqual(await snapshot(),hidden);
     await menu();
     await p.locator('#pdf-show-boxes').check();
+    assert(!await beats.isChecked());
+    await beats.check();
     await p.locator('#pdf-show-notes').check();
     const both = await snapshot();
     assert.deepEqual(both.mapping,initial.mapping);
@@ -330,7 +359,7 @@ async function main() {
     const frame = p.locator('.pdf-note-frame.current');
     assert.equal(await frame.evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
     assert.equal(await frame.locator('.active-event').evaluate(el=>getComputedStyle(el,'::before').display),'none');
-    assert(Math.abs((await bounds()).x-first.x)<1);
+    assert(Math.abs(await bounds()-first)<1);
     await p.locator('#btn-reset').click();
     const exported = await p.evaluate(()=>ScoreLibrary.exportBackup());
     await p.close();
@@ -351,7 +380,7 @@ async function main() {
     assert(redrawn.boxes['1']);
     assert.deepEqual(redrawn.noteAnchors,notesOnly.noteAnchors);
     await play();
-    assert(Math.abs((await bounds()).x-first.x)<1);
+    assert(Math.abs(await bounds()-first)<1);
     await p.locator('#btn-reset').click();
     await clear('notes');
     assert.deepEqual((await snapshot()).noteAnchors,{});
@@ -359,9 +388,9 @@ async function main() {
     await open(title);
     await p.setViewportSize({width:390,height:844});
     await menu();
-    for (const id of ['pdf-show-boxes','pdf-show-notes','pdf-clear-boxes','pdf-resume-positions']) {
+    for (const id of ['pdf-show-boxes','pdf-show-notes','pdf-clear-boxes','pdf-clear-notes','pdf-forget','pdf-resume-positions']) {
       const rect = await p.locator('#'+id).boundingBox();
-      assert(rect && rect.x>=0 && rect.x+rect.width<=390);
+      assert(rect && rect.x>=0 && rect.x+rect.width<=390 && rect.y>=0 && rect.y+rect.height<=844);
     }
     await clear('notes',false);
     await clear('notes');
@@ -375,7 +404,18 @@ async function main() {
     await p.setViewportSize({width:1240,height:820});
     await open(title);
     assert.deepEqual(await snapshot(),boxesOnly);
-    console.log('Verified four marker combinations, independent clears, repeat mappings, Save a copy, reopen and backup restore.');
+    await menu();
+    assert(await p.locator('#pdf-clear-notes').isDisabled());
+    assert(await p.locator('#pdf-clear-boxes').isEnabled());
+    const cursor = p.locator('#pdf-show-notes');
+    assert(await cursor.isEnabled() && !await cursor.isChecked());
+    await cursor.check();
+    assert.equal(await p.evaluate(()=>CompanionPDF.hasUnsavedPdf()),false);
+    await open(title);
+    assert.deepEqual(await snapshot(),{...boxesOnly,showAutomaticNotes:true});
+    await menu();
+    assert(await cursor.isChecked());
+    console.log('Verified measure-only, beat feedback, independent cursor and clears, repeat mappings, Save a copy, reopen and backup restore.');
   } finally { await browser.close(); }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

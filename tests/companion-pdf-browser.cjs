@@ -1,7 +1,7 @@
 // Run against the normal app server with Playwright and a local Chrome install.
 // Uses a disposable browser context, no device permissions or external requests.
 const assert = require('node:assert/strict');
-const {openPdfMenu} = require('./pdf-menu.cjs');
+const {openPdfMenu,scrollToPdfPage} = require('./pdf-menu.cjs');
 const path = require('node:path');
 const {chromium} = require('playwright');
 const origin = process.env.PT_TEST_ORIGIN || 'http://127.0.0.1:5500';
@@ -121,6 +121,8 @@ async function main() {
         assert(await toggle.isHidden());
         await attach();
         await expectBlankEditor();
+        await el('btn-hide-keyboard').tap();
+        assert(await el('btn-show-keyboard').isHidden(), 'Keep the PDF editor unobstructed');
         assert.equal(await savedMap(), null);
         await scanFromPageTwo();
         const previewNumbers = () => page.locator('.pdf-reading-page').evaluateAll(pages =>
@@ -147,6 +149,15 @@ async function main() {
         await scanFromPageTwo();
         assert.deepEqual(await previewNumbers(), [[1,2],[3,4]]);
         await el('pdf-use-score').click();
+        assert.match(await el('pdf-status').innerText(), /Beat markers.*Scores → PDF/);
+        const restore = el('btn-show-keyboard');
+        await restore.waitFor();
+        const shortcut = await restore.boundingBox();
+        assert(shortcut.height >= 44 && shortcut.y + shortcut.height < (await page.locator('.pdf-zoom-control').boundingBox()).y);
+        await restore.tap();
+        assert.equal(await el('pdf-resume-positions').textContent(), 'Add note positions…');
+        assert.equal(await page.locator('.pdf-boxes .current').evaluate(b => getComputedStyle(b).backgroundColor),
+            'rgba(61, 164, 226, 0.14)');
         console.log('MIDI import and PDF box geometry', await page.evaluate(() => ({
             measures: osmd.Sheet.SourceMeasures.length, visits: document.querySelector('#pdf-from').length,
             boxes: [...document.querySelectorAll('.pdf-boxes .pdf-box')].map(b => [b.style.left,b.style.top,b.style.width,b.style.height])
@@ -172,6 +183,22 @@ async function main() {
             await checkSwitch();
             if (process.env.PT_TEST_SCREENSHOTS) await page.screenshot({path:path.join(process.env.PT_TEST_SCREENSHOTS,'pdf-'+width+'.png')});
         }
+        await page.setViewportSize({width:320, height:640});
+        await el('btn-hide-keyboard').tap();
+        await chooseView('split');
+        await el('pdf-divider').press('End');
+        await page.waitForFunction(() => {
+            const b = document.getElementById('btn-show-keyboard').getBoundingClientRect();
+            return b.left >= 0 && b.right < document.getElementById('pdf-divider').getBoundingClientRect().left;
+        });
+        await el('pdf-divider').press('Home');
+        await page.waitForFunction(() => {
+            const b = document.getElementById('btn-show-keyboard').getBoundingClientRect();
+            return b.left > document.getElementById('pdf-divider').getBoundingClientRect().right && b.right <= innerWidth;
+        });
+        await restore.tap();
+        for (let n = 0; n < 6; n++) await el('pdf-divider').press('ArrowRight');
+        await chooseView('pdf');
         for (const width of [1160,390]) {
             await page.setViewportSize({width,height:800});
             const pane = await el('pdf-view').boundingBox();
@@ -179,16 +206,20 @@ async function main() {
             const zoomBar = await page.locator('.pdf-zoom-control').boundingBox();
             assert(Math.abs(pane.height-paper.height-zoomBar.height)<1 && Math.abs(pane.y-paper.y)<1);
             assert(!await el('pdf-target').isVisible());
+            await scrollToPdfPage(page,2);
             await openPdfMenu(page);
+            assert(!await el('pdf-page').isVisible());
+            assert.equal(await page.locator('#pdf-menu #pdf-page').count(),0);
             const button = await el('pdf-start-marking').boundingBox();
             assert(button.x>=0 && button.x+button.width<=width);
             if (process.env.PT_TEST_SCREENSHOTS) await page.screenshot({path:path.join(process.env.PT_TEST_SCREENSHOTS,'pt-pdf-menu-'+width+'.png')});
-            await el('pdf-page').selectOption('2');
-            await openPdfMenu(page); await el('pdf-start-marking').click();
+            await el('pdf-start-marking').click();
+            assert(await el('pdf-page').isVisible());
+            assert.equal(await el('pdf-page').inputValue(),'2');
             assert.equal(await el('pdf-sheet').evaluate(s=>s.closest('[data-page]').dataset.page),'2');
             await el('pdf-map').click();
             assert(!await el('pdf-tools').isVisible());
-            await openPdfMenu(page); await el('pdf-page').selectOption('1');
+            await scrollToPdfPage(page,1);
         }
         await page.setViewportSize({width:1160,height:800});
         assert.equal(await page.locator('.pdf-boxes .pdf-box').count(), 4);
@@ -220,6 +251,7 @@ async function main() {
         assert.equal(await el('pdf-measure').inputValue(), '2');
         await el('pdf-use').click();
         await el('pdf-use-score').click();
+        assert.doesNotMatch(await el('pdf-status').textContent(), /Beat markers/);
         const corrected = await savedMap();
         assert.deepEqual(Object.values(corrected.boxes).map(b => b.page), [1,2,2]);
         await page.reload();
@@ -287,8 +319,7 @@ async function main() {
         await el('pdf-apply-range').click();
         await box(4).click(); await expectVisit(4,4);
         await el('btn-reset').click(); await expectVisit(1,1);
-        await openPdfMenu(page);
-        await el('pdf-page').selectOption('2');
+        await scrollToPdfPage(page,2);
         await el('btn-reset').click();
         await page.waitForFunction(()=>document.querySelector('#pdf-page').value==='1' &&
             document.querySelector('.pdf-boxes .current').getBoundingClientRect().top <
@@ -335,7 +366,11 @@ async function main() {
         const stripColor = () => strip.evaluate(b => getComputedStyle(b).backgroundColor);
         assert((await strip.boundingBox()).y < (await box(1).boundingBox()).y);
         assert.equal((await strip.boundingBox()).height, 14);
-        assert.equal(await strip.evaluate(mark => getComputedStyle(mark).left), '0px');
+        assert(await strip.evaluate(mark => {
+            const bounds=mark.getBoundingClientRect(),box=mark.parentElement.getBoundingClientRect();
+            return mark.hasAttribute('data-estimated') && getComputedStyle(mark).outlineStyle==='dashed' &&
+                Math.abs(bounds.left-box.left)<1 && bounds.width>0 && bounds.width<box.width/4;
+        }), 'An uncertain opening has a compact, dashed marker at the measure start');
         await el('check-feedback').evaluate(input => input.click());
         assert.equal(await stripColor(), 'rgba(15, 75, 155, 0.23)');
         await el('check-feedback').evaluate(input => input.click());
@@ -533,6 +568,7 @@ async function main() {
         await el('btn-play').click();
         const reviewMeasures = () => page.locator('.pdf-beat-mark').evaluateAll(marks => marks.map(mark => {
             if (!mark.classList.contains('missed-event')) throw Error('Unexpected clean or active strip in review');
+            if (mark.offsetWidth>=mark.parentElement.offsetWidth/4) throw Error('Review marker extends across the beat');
             return Number(mark.parentElement.dataset.measure);
         }).sort());
         assert.deepEqual(await reviewMeasures(), [1,3]);
@@ -573,7 +609,8 @@ async function main() {
                         measure.AbsoluteTimestamp.RealValue + measure.Duration.RealValue;
                     CompanionPDF.beginBeat(measure, timestamp, 4 * (end - timestamp));
                     const mark = document.querySelector('.pdf-beat-mark.active-event');
-                    starts.push(parseFloat(getComputedStyle(mark).left) / mark.parentElement.clientWidth);
+                    const rect=mark.getBoundingClientRect(),frame=mark.parentElement.getBoundingClientRect();
+                    starts.push((rect.left+rect.width/2-frame.left)/frame.width);
                 }
                 CompanionPDF.cancelBeat();
                 return starts;

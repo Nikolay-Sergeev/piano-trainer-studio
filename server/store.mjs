@@ -109,7 +109,8 @@ function attachment(value) {
     const boxes = pdfBoxes(entry.boxes, pageCount);
     ensure(Array.isArray(entry.mapping) && entry.mapping.length <= 20000, 'Invalid PDF mapping.');
     const mapping = entry.mapping.map(number => number === null ? null : integer(number, 1, 99999, 'PDF measure mapping'));
-    const pdf = { hash, fileName: fileName(entry.fileName), pageCount, boxes, mapping, ...optionalFlag(entry, 'showMeasureBoxes') };
+    const pdf = { hash, fileName: fileName(entry.fileName), pageCount, boxes, mapping,
+        ...optionalFlag(entry, 'showMeasureBoxes'), ...optionalFlag(entry, 'showBeatGuide'), ...optionalFlag(entry, 'showAutomaticNotes') };
     if (own(entry, 'noteAnchors')) pdf.noteAnchors = pdfBoxes(entry.noteAnchors, pageCount, true);
     if (own(entry, 'scanSource')) {
         ensure(typeof entry.scanSource === 'string' && /^[a-f0-9]{32}$/.test(entry.scanSource), 'Invalid Audiveris source.');
@@ -267,7 +268,7 @@ export class Store {
             ensure(metadata.pdf && metadata.pdf.hash === record.pdfMapping.hash, 'The attached PDF changed.', 409);
             const { boxes, mapping } = record.pdfMapping;
             const updated = { ...metadata.pdf, boxes, mapping };
-            for (const key of ['noteAnchors', 'showMeasureBoxes']) {
+            for (const key of ['noteAnchors', 'showMeasureBoxes', 'showBeatGuide', 'showAutomaticNotes']) {
                 if (own(record.pdfMapping, key)) updated[key] = record.pdfMapping[key];
             }
             metadata.pdf = attachment(updated);

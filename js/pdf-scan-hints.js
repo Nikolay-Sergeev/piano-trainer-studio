@@ -1,4 +1,4 @@
-import {readXmlBeats} from './pdf-xml-beats.js';
+import {readXmlBeats, ensembleBeats} from './pdf-xml-beats.js';
 
 // Compare the written layout with the scan in print order. Only the initial
 // draft can receive corrections. Numbering, saving and playback stay separate.
@@ -6,6 +6,10 @@ export function parseScanLayout(xml,writtenCount) {
   if(!xml || !writtenCount) return null;
   const root=typeof xml==='string' ? new DOMParser().parseFromString(xml,'application/xml').documentElement : xml;
   if(root?.localName!=='score-partwise') return null;
+  // Converter-generated spacing can coincide with a different printed bar.
+  // Use the reader's printed notehead matches for MIDI, including saved copies.
+  if(root.querySelector('identification > miscellaneous > miscellaneous-field[name="piano-trainer-import"]')
+    ?.textContent==='midi') return null;
   const pageWidth=Number(root.querySelector('defaults > page-layout > page-width')?.textContent);
   for(const part of root.children) {
     if(part.localName!=='part') continue;
@@ -24,7 +28,7 @@ export function parseScanLayout(xml,writtenCount) {
     }
     if(pages.length>1 || pages[0].length>1 || pages[0][0].widths.every(w=>w>0)) {
       const beats=root.querySelectorAll('part').length===1 && part.querySelector('note[default-x]')
-        ? readXmlBeats(bars,pageWidth) : null;
+        ? readXmlBeats(bars,pageWidth) : ensembleBeats(root,writtenCount,pageWidth);
       return {pages,pageWidth,beats};
     }
   }

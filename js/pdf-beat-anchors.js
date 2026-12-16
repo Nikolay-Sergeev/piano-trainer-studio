@@ -1,6 +1,6 @@
 // SMuFL code points for common printed noteheads, clefs and rests.
 const notehead = /^[\uE0A2-\uE0A4]$/u;
-const noteheadRun = /^[\uE0A2-\uE0A4](?: +[\uE0A2-\uE0A4])+$/u;
+const noteheadRun = /^[\uE0A2-\uE0A4](?: *[\uE0A2-\uE0A4])+$/u;
 const clef = /^[\uE050\uE05C\uE062]$/u;
 const rest = /^[\uE4E3-\uE4EB]$/u;
 
@@ -11,16 +11,32 @@ export async function readBeatGlyphs(page, viewport) {
   const glyphs = [];
   for (const item of items) {
     const text = item.str?.trim();
+    const tokens=/^\d{1,2}(?:\s+\d{1,2})*$/.test(text) ? text.split(/\s+/) : null;
+    if (tokens && tokens.every(n=>Number(n)<=24) && item.height>0 && item.width>0 &&
+        !item.transform[1] && !item.transform[2]) {
+      const [x,y]=viewport.convertToViewportPoint(item.transform[4],item.transform[5]);
+      const unit=viewport.scale/viewport.width;
+      glyphs.push({text,tokens,x:x/viewport.width,y:y/viewport.height,span:item.width*unit,height:item.height*unit});
+      continue;
+    }
     const grouped = noteheadRun.test(text);
     if (!grouped && !notehead.test(text) && !clef.test(text) && !rest.test(text)) continue;
     const [, skewY, skewX, , left, baseline] = item.transform;
     if (skewX || skewY || !(item.width > 0)) continue;
-    // A PDF text run gives one origin and one total width. Use it only
-    // as evidence of later notes, since individual centers are unavailable.
+    // The outside edges of a run are known. Interior spacing is not.
     const [x, y] = viewport.convertToViewportPoint(grouped ? left : left + item.width / 2, baseline);
-    glyphs.push({x: x / viewport.width, y: y / viewport.height, text, grouped});
+    const end=grouped && item.str===text ? viewport.convertToViewportPoint(left+item.width,baseline)[0] : null;
+    glyphs.push({x:x/viewport.width,y:y/viewport.height,text,grouped,...(end!=null && {end:end/viewport.width})});
   }
   return glyphs.sort((a, b) => a.x - b.x);
+}
+
+export function printedRestCenters(box, glyphs, width) {
+  const xs = glyphs.filter(({text,x,y}) => rest.test(text) &&
+    x>=box.x && x<box.x+box.w && y>=box.y && y<=box.y+box.h)
+    .map(({x})=>(x-box.x)/box.w).sort((a,b)=>a-b);
+  // Stacked staves often print the same symbol more than once.
+  return xs.filter((x,i)=>!i || x-xs[i-1]>width*.4);
 }
 
 export function beatInset(box, glyphs, leadingRest = false) {
@@ -89,7 +105,7 @@ export function measureOpening(measure, isAttack) {
       const attacks = notes.filter(isAttack);
       if (attacks.length) sounding.push(i);
       if (attacks.some(n => n.Length?.RealValue > 0 && n.Length.RealValue < 0.5)) filled.push(i);
-      if (notes.some(n => n.PrintObject !== false && n.Notehead !== 'none' && !n.isRest())) printedNote = true;
+      if (notes.some(n => !hasHiddenNotehead(n) && !n.isRest())) printedNote = true;
     }
     if (sounding.length) {
       const fraction = column.Timestamp.RealValue / measure.Duration.RealValue;

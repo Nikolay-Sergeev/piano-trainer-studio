@@ -16,10 +16,15 @@ quota.run("appLocalStorage.setItem('old','session only')");assert.equal(values.g
 let once=true;native.setItem=(k,v)=>{if(k==='bad'&&once){once=false;throw Error('quota');}values.set(k,v);};
 const batch=setup(()=>native);assert.throws(()=>batch.run("appLocalStorage.replace({old:'changed',bad:'x'},['routing'])"));assert.equal(values.get('old'),'preserved');assert.equal(values.get('routing'),'saved');assert(!values.has('bad'));
 const healthy=setup(()=>native);healthy.run("appLocalStorage.replace({old:'updated'},['routing'])");assert.equal(values.get('old'),'updated');assert(!values.has('routing'));
-for(const file of fs.readdirSync('js').filter(x=>x.endsWith('.js')&&x!=='storage.js')) assert(!/(?<!app)\b(localStorage|sessionStorage)\s*\./.test(fs.readFileSync('js/'+file,'utf8')),file+' bypasses adapter');
+for(const file of fs.readdirSync('js').filter(x=>x.endsWith('.js')&&x!=='storage.js')) {
+ let code=fs.readFileSync('js/'+file,'utf8');
+ assert(!/(?<!app)\b(localStorage|sessionStorage)\s*\./.test(code),file+' bypasses adapter');
+}
 console.log('Preference failures passed: denied getters, session fallback, no write-through after failure, readable saved values, rollback, healthy replacement and storage access coverage.');
 const stateSource=fs.readFileSync('js/trainer-state.js','utf8');
 denied.run(stateSource);
+denied.run('setStoredBool(TRAINER_MEASURE_HIGHLIGHT_STORAGE_KEY,true)');
+assert.equal(denied.run('getStoredBool(TRAINER_MEASURE_HIGHLIGHT_STORAGE_KEY,false)'),true);
 assert.throws(()=>denied.run('buildSettingsBackupPayload()'));
 assert.throws(()=>denied.run("importSettingsBackupPayload({settings:{pt_appearance:'dark'}})"));
 assert.throws(()=>denied.run('clearSavedPreferences()'));

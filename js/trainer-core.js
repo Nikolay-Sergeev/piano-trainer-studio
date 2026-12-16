@@ -87,6 +87,7 @@ function syncActiveHandStateFromMode() {
     AppState.practice.right = !!settings.practice.right;
     AppState.playback.left = !!settings.playback.left;
     AppState.playback.right = !!settings.playback.right;
+    window.InstrumentVisibility?.sync();
 }
 
 function setFollowPracticeHand(hand) {
@@ -103,6 +104,7 @@ function setFollowPracticeHand(hand) {
 function applyPersistedTrainerAndSettingsPreferences() {
     AppState.mode = appLocalStorage.getItem(TRAINER_MODE_STORAGE_KEY) || 'realtime';
     AppState.feedbackEnabled = getStoredBool(TRAINER_FEEDBACK_STORAGE_KEY, true);
+    AppState.measureHighlightEnabled = getStoredBool(TRAINER_MEASURE_HIGHLIGHT_STORAGE_KEY, false);
     AppState.futurePreviewEnabled = getStoredBool(TRAINER_FUTURE_PREVIEW_STORAGE_KEY, true);
     AppState.futurePreviewDepth = 1;
     AppState.correctHighlightEnabled = getStoredBool(TRAINER_CORRECT_HIGHLIGHT_STORAGE_KEY, true);
@@ -126,6 +128,8 @@ function applyPersistedTrainerAndSettingsPreferences() {
     setStoredBool(TRAINER_LIVE_LOW_LATENCY_STORAGE_KEY, true);
     AppState.visualPulseEnabled = getStoredBool(VISUAL_PULSE_STORAGE_KEY, true);
     AppState.accentedDownbeatEnabled = getStoredBool(ACCENTED_DOWNBEAT_STORAGE_KEY, true);
+    AppState.playCountInEnabled = getStoredBool(PLAY_COUNT_IN_STORAGE_KEY, true);
+    AppState.resumeCountInEnabled = getStoredBool(RESUME_COUNT_IN_STORAGE_KEY, true);
     AppState.loopCountInEnabled = getStoredBool(LOOP_COUNT_IN_STORAGE_KEY, true);
     AppState.metronomeMidiOutEnabled = getStoredBool(METRONOME_MIDIOUT_STORAGE_KEY, false);
 
@@ -142,6 +146,7 @@ function applyPersistedTrainerAndSettingsPreferences() {
 
     const feedbackCheckbox = document.getElementById('check-feedback');
     if (feedbackCheckbox) feedbackCheckbox.checked = AppState.feedbackEnabled;
+    document.getElementById('check-measure-highlight').checked = AppState.measureHighlightEnabled;
 
     const futurePreviewCheckbox = document.getElementById('check-future-preview');
     if (futurePreviewCheckbox) futurePreviewCheckbox.checked = AppState.futurePreviewEnabled;
@@ -214,6 +219,7 @@ function applyPersistedTrainerAndSettingsPreferences() {
     AppState.fullscreenOnPlay = getStoredBool(TRAINER_FULLSCREEN_ON_PLAY_STORAGE_KEY, false);
     const fullscreenOnPlayCheckbox = document.getElementById('check-fullscreen-on-play');
     if (fullscreenOnPlayCheckbox) fullscreenOnPlayCheckbox.checked = AppState.fullscreenOnPlay;
+    document.getElementById('check-hide-toolbar').checked = getStoredBool(HIDE_TOOLBAR_STORAGE_KEY, false);
     syncFullscreenUi();
 
     const debugEnabled = getStoredBool(SETTINGS_DEBUG_STORAGE_KEY, false);
@@ -227,21 +233,28 @@ function applyPersistedTrainerAndSettingsPreferences() {
 
     const loopCountInCheckbox = document.getElementById('check-loop-countin');
     if (loopCountInCheckbox) loopCountInCheckbox.checked = AppState.loopCountInEnabled;
+    document.getElementById('check-play-countin').checked = AppState.playCountInEnabled;
+    document.getElementById('check-resume-countin').checked = AppState.resumeCountInEnabled;
 
     const metronomeMidiOutCheckbox = document.getElementById('check-metronome-midiout');
     if (metronomeMidiOutCheckbox) metronomeMidiOutCheckbox.checked = AppState.metronomeMidiOutEnabled;
 
     const metronomeVolume = getClampedNumber(METRONOME_VOL_STORAGE_KEY, 0, 100, 25);
     updateMetroVolume(metronomeVolume, { save: false });
+    syncTempoMetronomeDependentUi();
 }
 
 function restoreDefaultPreferences({ reloadDevices = true } = {}) {
     try { clearSavedPreferences(); } catch (error) { window.alert(error.message); return; }
 
-    if (AppState.expressivePlaybackEnabled && (AppState.isPlaying || AppState.countInActive || playbackStartPending)) pausePlaybackFromToolbar();
-    AppState.expressivePlaybackEnabled = false;
+    if (AppState.isPlaying || AppState.countInActive || playbackStartPending) pausePlaybackFromToolbar();
+    AppState.expressivePlaybackEnabled = DEFAULT_PREFERENCES.expressivePlaybackEnabled;
+    setStoredBool(TRAINER_EXPRESSIVE_PLAYBACK_STORAGE_KEY, AppState.expressivePlaybackEnabled);
     const expressivePlaybackToggle = document.getElementById('check-expressive-playback');
-    if (expressivePlaybackToggle) expressivePlaybackToggle.checked = false;
+    if (expressivePlaybackToggle) expressivePlaybackToggle.checked = AppState.expressivePlaybackEnabled;
+    AppState.pianoQuality = DEFAULT_PREFERENCES.pianoQuality;
+    syncPianoQualitySelection();
+    syncPianoSound();
 
     AppState.mode = 'realtime';
     const realtimeRadio = document.getElementById('mode-realtime');
@@ -252,6 +265,9 @@ function restoreDefaultPreferences({ reloadDevices = true } = {}) {
     AppState.feedbackEnabled = true;
     const feedbackCheckbox = document.getElementById('check-feedback');
     if (feedbackCheckbox) feedbackCheckbox.checked = true;
+    AppState.measureHighlightEnabled = false;
+    document.getElementById('check-measure-highlight').checked = false;
+    GeometryEngine.renderMeasureHighlight();
 
     AppState.futurePreviewEnabled = true;
     const futurePreviewCheckbox = document.getElementById('check-future-preview');
@@ -324,6 +340,10 @@ function restoreDefaultPreferences({ reloadDevices = true } = {}) {
     const accentedDownbeatCheckbox = document.getElementById('check-accented-downbeat');
     if (accentedDownbeatCheckbox) accentedDownbeatCheckbox.checked = true;
 
+    AppState.playCountInEnabled = true;
+    AppState.resumeCountInEnabled = true;
+    document.getElementById('check-play-countin').checked = true;
+    document.getElementById('check-resume-countin').checked = true;
     AppState.loopCountInEnabled = true;
     const loopCountInCheckbox = document.getElementById('check-loop-countin');
     if (loopCountInCheckbox) loopCountInCheckbox.checked = true;
@@ -532,20 +552,6 @@ function getPreferredPianoSampleExtension() {
 const PIANO_SAMPLE_EXTENSION = getPreferredPianoSampleExtension();
 const masterPianoVolume = new Tone.Volume(0).toDestination();
 
-const lowLatencyPlaybackSynth = new Tone.PolySynth(Tone.Synth, {
-    maxPolyphony: 24,
-    volume: -6,
-    options: {
-        oscillator: { type: 'triangle' },
-        envelope: {
-            attack: 0.001,
-            decay: 0.08,
-            sustain: 0.18,
-            release: 0.12
-        }
-    }
-}).connect(masterPianoVolume);
-
 const pianoSampleFiles = {
         "A0": `A0.${PIANO_SAMPLE_EXTENSION}`, "C1": `C1.${PIANO_SAMPLE_EXTENSION}`, "D#1": `Ds1.${PIANO_SAMPLE_EXTENSION}`, "F#1": `Fs1.${PIANO_SAMPLE_EXTENSION}`,
         "A1": `A1.${PIANO_SAMPLE_EXTENSION}`, "C2": `C2.${PIANO_SAMPLE_EXTENSION}`, "D#2": `Ds2.${PIANO_SAMPLE_EXTENSION}`, "F#2": `Fs2.${PIANO_SAMPLE_EXTENSION}`,
@@ -556,7 +562,7 @@ const pianoSampleFiles = {
         "A6": `A6.${PIANO_SAMPLE_EXTENSION}`, "C7": `C7.${PIANO_SAMPLE_EXTENSION}`, "D#7": `Ds7.${PIANO_SAMPLE_EXTENSION}`, "F#7": `Fs7.${PIANO_SAMPLE_EXTENSION}`,
         "A7": `A7.${PIANO_SAMPLE_EXTENSION}`, "C8": `C8.${PIANO_SAMPLE_EXTENSION}`
 };
-const pianoSampler = new Tone.Sampler({ release: 1 }).connect(masterPianoVolume);
+const pianoSampler = new SalamanderPiano(masterPianoVolume, Object.keys(pianoSampleFiles), updatePianoQualityStatus);
 const pianoSampleLoads = new Map();
 
 function loadPianoSample(note) {
@@ -573,18 +579,37 @@ function loadPianoSample(note) {
     return pianoSampleLoads.get(note);
 }
 
-function prepareVirtualSample(midi) {
+function prepareVirtualSample(midi, playing = false) {
     // The bundled 88-key bank samples every third semitone from A0 to C8.
     // Use the same nearest pitch as the full sampler, including both endpoints.
     const nearest = Math.round(midi / 3) * 3;
-    return loadPianoSample(getSamplerNoteName(nearest));
+    const firstKey = loadPianoSample(getSamplerNoteName(nearest));
+    // A first key can sound immediately while the selected piano prepares.
+    if (playing && pianoSampler.status.state === 'idle') pianoSampler.setQuality(AppState.pianoQuality);
+    return firstKey;
 }
 
 let pianoSamplerReady = false;
 let pianoSamplerReadyPromise = null;
 
-function ensurePianoSamplerLoaded() {
-    if (pianoSamplerReady) return Promise.resolve(true);
+function ensurePianoSamplerLoaded({ standardOnly = false } = {}) {
+    if (pianoSamplerReady || (!standardOnly && pianoSampler.layeredReady)) return Promise.resolve(true);
+    if (!standardOnly && pianoSampler.status.state === 'idle') {
+        // Keep the existing loading notice for the first score or MIDI session.
+        const status = document.getElementById('piano-loading');
+        status.textContent = 'Loading piano sounds…';
+        status.hidden = false;
+        pianoSampler.setQuality(AppState.pianoQuality);
+        const pending = pianoSampler.pending;
+        pending.then(() => {
+            if (!pianoSamplerReadyPromise) status.hidden = true;
+        });
+    }
+    if (!standardOnly && pianoSampler.status.state === 'loading') {
+        // Share the pending bank across score loads, Play and MIDI input.
+        // Recheck in case the user switched piano or loading failed.
+        return pianoSampler.pending.then(() => ensurePianoSamplerLoaded());
+    }
     if (!pianoSamplerReadyPromise) {
         const status = document.getElementById('piano-loading');
         status.textContent = 'Loading piano sounds…';
@@ -606,9 +631,33 @@ function ensurePianoSamplerLoaded() {
     return pianoSamplerReadyPromise;
 }
 
+async function syncPianoSound() {
+    const quality = AppState.pianoQuality;
+    // Reuse only a live request. A canceled load may still say 'loading'
+    // while Standard prepares its handoff.
+    if (pianoSampler.request && pianoSampler.status.quality === quality) return pianoSampler.pending;
+    pianoSampler.cancel();
+    // A restored piano may have loaded before the first score. Keep
+    // playing it until Standard is ready so attacks never queue up at the switch.
+    if (quality === 'standard' && pianoSampler.layeredReady && !pianoSamplerReady &&
+        (AppState.audioEnabled.instrument || (AppState.currentScoreData && needsSampledPlayback()))) {
+        try {
+            await ensurePianoSamplerLoaded({ standardOnly: true });
+        } catch (_) {
+            if (AppState.pianoQuality === 'standard' && (AppState.isPlaying || AppState.countInActive || playbackStartPending)) {
+                pausePlaybackFromToolbar();
+            }
+        }
+    }
+    // A newer selection while we waited takes precedence.
+    if (AppState.pianoQuality !== quality) return;
+    pianoSampler.setQuality(quality);
+    if (pianoSampler.request) return pianoSampler.pending;
+}
+
 function needsSampledPlayback() {
-    return !shouldUseLowLatencyPlaybackPath() && (AppState.audioEnabled.other ||
-        (AppState.audioEnabled.hands && (AppState.playback.left || AppState.playback.right)));
+    return AppState.audioEnabled.other ||
+        (AppState.audioEnabled.hands && (AppState.playback.left || AppState.playback.right));
 }
 
 function preparePianoSounds() {
@@ -628,32 +677,7 @@ function getSamplerNoteName(midi) {
     }
 }
 
-function shouldUseLowLatencyPlaybackPath() {
-    if (!AppState.lowLatencyPlaybackEnabled) return false;
-    return AppState.mode === 'follow' || AppState.mode === 'realtime';
-}
-
-function playLowLatencyPlaybackNote(midi, velocity = 100, durationMs = null) {
-    const noteName = getSamplerNoteName(midi);
-    if (!noteName) return;
-
-    const normalized = normalizeLiveVelocity(velocity);
-    const liveTime = getLiveAudioTime();
-
-    if (Number.isFinite(durationMs) && durationMs > 0) {
-        lowLatencyPlaybackSynth.triggerAttackRelease(noteName, Math.max(0.01, durationMs / 1000), liveTime, normalized.gain);
-        return;
-    }
-
-    lowLatencyPlaybackSynth.triggerRelease(noteName, liveTime);
-    lowLatencyPlaybackSynth.triggerAttack(noteName, liveTime, normalized.gain);
-}
-
 function playScheduledPlaybackNote(midi, velocity = 100, durationMs = null, options = {}) {
-    if (shouldUseLowLatencyPlaybackPath()) {
-        playLowLatencyPlaybackNote(midi, velocity, durationMs);
-        return;
-    }
     playLocalPianoNote(midi, velocity, durationMs, { playbackRunId, staccato: !!options.staccato });
 }
 
@@ -722,7 +746,7 @@ function playMetronomeClick(isDownbeat, timeSec = null) {
         const clickSpec = getMetronomeMidiClickSpec(isDownbeat);
         const delayMs = pulseTime == null ? 0 : Math.max(0, ((pulseTime - Tone.now()) * 1000) - 2);
         schedulePlaybackTimeout(() => {
-            if (!document.getElementById('check-metronome')?.checked) return;
+            if (!AppState.countInActive && !document.getElementById('check-metronome')?.checked) return;
             sendMidiOutMetronomeClick(clickSpec.note, clickSpec.velocity);
         }, delayMs);
         triggerTempoVisualPulse(pulseTime);
@@ -730,7 +754,8 @@ function playMetronomeClick(isDownbeat, timeSec = null) {
     }
 
     const clickSpec = getMetronomeClickSpec(isDownbeat);
-    metronomeSynth.triggerAttackRelease(clickSpec.note, '64n', pulseTime ?? Tone.now(), clickSpec.velocity);
+    // Count-in and Wait callbacks are already due. Match the score's live audio clock.
+    metronomeSynth.triggerAttackRelease(clickSpec.note, '64n', pulseTime ?? getLiveAudioTime(), clickSpec.velocity);
     triggerTempoVisualPulse(pulseTime);
 }
 
@@ -959,7 +984,9 @@ function scheduleMetronomeForPlaybackWindow(startTimeSec, currentMeasureIdx, cur
     stopWaitModeMetronome();
     if (!Number.isFinite(startTimeSec) || !Number.isFinite(currentTimestamp) || !Number.isFinite(windowLengthSec) || windowLengthSec < 0) return;
 
-    const endTimestamp = currentTimestamp + ((Number.isFinite(beatsToWait) ? beatsToWait : 0) / 4);
+    if (!Number.isFinite(beatsToWait) || beatsToWait <= 0) return;
+    const windowLengthWhole = beatsToWait / 4;
+    const endTimestamp = currentTimestamp + windowLengthWhole;
     const epsilonWhole = 1e-7;
 
     let measureIndex = currentMeasureIdx;
@@ -986,8 +1013,9 @@ function scheduleMetronomeForPlaybackWindow(startTimeSec, currentMeasureIdx, cur
             if (beatTimestamp < localStart - epsilonWhole) continue;
             if (beatTimestamp >= localEnd - epsilonWhole) continue;
 
-            const beatOffsetWhole = beatTimestamp - currentTimestamp;
-            const beatOffsetSec = (beatOffsetWhole * 4) * (windowLengthSec / Math.max(epsilonWhole, endTimestamp - currentTimestamp));
+            // Both distances use whole notes, including beats inside a sustain or rest.
+            const fraction = (beatTimestamp - currentTimestamp) / windowLengthWhole;
+            const beatOffsetSec = fraction * windowLengthSec;
             const clickTimeSec = startTimeSec + Math.max(0, beatOffsetSec);
             const delayMs = Math.max(0, ((clickTimeSec - Tone.now()) * 1000) - 8);
             const isDownbeat = beatIndex === 0;
@@ -1374,6 +1402,7 @@ async function loadScoreIntoApp(rawData, {
     demoId = null, title = null, originalRawData, originalFileName, originalFileType,
     originalBytes = null, skipTransposeReset = false, notifyOnError = true, resumeLoop = null
 } = {}) {
+    window.HandPreview?.cancel();
     activeScoreLoads++;
     try {
         const replacement = AppState.currentScoreData != null ? prepareReplacement() : null;
@@ -1400,21 +1429,29 @@ async function loadScoreIntoApp(rawData, {
         });
 
         const osmdLoadPayload = getOsmdLoadPayload(osmdSourceRawData, fileType, fileName);
-        // Read expression timing from the current render source, including after transposition.
-        let expressionMusicXml = typeof osmdLoadPayload === 'string' ? osmdLoadPayload : null;
-        if (!expressionMusicXml && String(fileType).toLowerCase() === 'mxl') {
-            try { expressionMusicXml = await extractMusicXmlFromMxl(osmdSourceRawData); }
-            catch (_) { /* Parsed OSMD expression metadata remains the fallback. */ }
+        // Use the current source for expression timing, ornaments and ties, including after transposition.
+        let sourceMusicXml = typeof osmdLoadPayload === 'string' ? osmdLoadPayload : null;
+        if (!sourceMusicXml && String(fileType).toLowerCase() === 'mxl') {
+            try { sourceMusicXml = await extractMusicXmlFromMxl(osmdSourceRawData); }
+            catch (_) { /* Parsed OSMD metadata remains the fallback. */ }
         }
-        await renderer.load(osmdLoadPayload);
+        try {
+            await renderer.load(osmdLoadPayload);
+        } catch (cause) {
+            // OSMD can interpret a short malformed XML file as a URL and report an unrelated HTTP error.
+            throw new Error('The score could not be read. Try a fresh MusicXML or MXL export.', { cause });
+        }
         // OSMD resets zoom on load. Restore the display scale before the first engraving.
         renderer.zoom = AppState.zoom;
-        window.ScoreExpression?.bindSource?.(renderer.Sheet, expressionMusicXml);
+        ScoreTies.bindSource(renderer.Sheet, sourceMusicXml);
+        ScoreOrnaments.bindSource(renderer.Sheet, sourceMusicXml);
+        window.ScoreExpression?.bindSource?.(renderer.Sheet, sourceMusicXml);
         if (replacement) replacement.install(resetSession);
         else renderScoreAndRefreshGeometry();
         HandAssignment.deactivate();
         initSongUI();
         await HandAssignment.initialize(canonicalOriginalMusicXml, transposeSourceRawData);
+        InstrumentVisibility.bind(osmd);
 
         osmd.cursor?.reset();
         restoreScoreLoop(resumeLoop);
@@ -1487,7 +1524,7 @@ async function handleDirectScoreFileSelection(file, dropTarget = null, onOpened 
     await runScoreOpen(async () => {
         if (dropTarget) {
             if (AppState.currentScoreData != null) return showScoreFileHint(isScorePdf(file)
-                ? 'Choose Scores → PDF → Attach PDF to use this page with the current score, or Scores → Open File for conversion options.'
+                ? 'Choose Scores → PDF → Attach PDF or images to use this page with the current score, or Scores → Open File for conversion options.'
                 : 'Use Scores → Open File to replace the current score.');
             if (!document.getElementById('music-area').contains(dropTarget)) return showScoreFileHint('Drop the score in the empty notation pane.');
         }
@@ -1508,11 +1545,11 @@ async function handleDirectScoreFileSelection(file, dropTarget = null, onOpened 
 }
 
 let scoreFileHintTimer;
-function showScoreFileHint(message) {
+function showScoreFileHint(message, duration = 6500) {
     const hint = document.getElementById('score-file-hint');
     clearTimeout(scoreFileHintTimer);
     hint.textContent = message;
-    if (message) scoreFileHintTimer = setTimeout(() => { hint.textContent = ''; }, 6500);
+    if (message) scoreFileHintTimer = setTimeout(() => { hint.textContent = ''; }, duration);
 }
 
 async function runScoreOpen(open) {
@@ -1534,10 +1571,22 @@ function scoreFileTypeWarning(file) {
     return 'Unsupported file type. Choose a digital score such as MusicXML or MXL.';
 }
 
+function openScoreSelection(files, dropTarget = null) {
+    const list = Array.from(files);
+    if (!list.length) return;
+    if (list.every(file => window.CompanionPDF?.isScoreImage(file))) {
+        if (dropTarget && !document.getElementById('score-stage').contains(dropTarget)) {
+            return showScoreFileHint('Drop images on the score.');
+        }
+        return runScoreOpen(() => window.CompanionPDF.offerImages(list));
+    }
+    if (list.length !== 1) return showScoreFileHint('Choose one digital score file at a time, one PDF or a set of images.');
+    return handleDirectScoreFileSelection(list[0], dropTarget);
+}
+
 document.getElementById('file-input').addEventListener('change', async (e) => {
-    const file = e.target.files[0];
     try {
-        await handleDirectScoreFileSelection(file);
+        await openScoreSelection(e.target.files);
     } finally {
         e.target.value = '';
     }
@@ -1566,13 +1615,22 @@ function bindScoreFileDrops() {
         if (!hasFiles(event)) return;
         event.preventDefault();
         clearCue();
+        if (document.querySelector('dialog[open]')) return;
         const { items, files } = event.dataTransfer;
         const entries = Array.from(items || []).filter(item => item.kind === 'file');
         if (entries.some(item => item.webkitGetAsEntry?.()?.isDirectory)) {
             return showScoreFileHint('Choose one digital score file from the folder.');
         }
-        if (files.length !== 1 || entries.length > 1) return showScoreFileHint('Drop one digital score file at a time.');
-        void handleDirectScoreFileSelection(files[0], event.target);
+        if (!files.length || entries.length > files.length) return showScoreFileHint('Drop one digital score file at a time or a set of images.');
+        void openScoreSelection(files, event.target);
+    });
+    document.addEventListener('paste', event => {
+        if (event.defaultPrevented || event.target.isContentEditable || event.target.closest?.('input, textarea, select') ||
+            document.querySelector('dialog[open], .scores-action-menu-overlay')) return;
+        const files = Array.from(event.clipboardData?.files || []);
+        if (!files.length || !files.every(file => window.CompanionPDF?.isScoreImage(file))) return;
+        event.preventDefault();
+        void openScoreSelection(files);
     });
 }
 bindScoreFileDrops();
@@ -1942,14 +2000,9 @@ function getFuturePreviewDepth() {
 function isRenderableAttackNote(note) {
     if (!note || (note.isRest && note.isRest())) return false;
 
-    const isInvisibleCue =
-        note.Notehead === 'none' ||
-        note.PrintObject === false ||
-        note.isCueNote === true;
+    if (isPlaybackOnlyNote(note)) return false;
 
-    if (isInvisibleCue) return false;
-
-    const tie = note.NoteTie;
+    const tie = ScoreTies.get(note);
     const isTieContinuation = !!(tie && tie.StartNote && tie.StartNote !== note);
     if (isTieContinuation) return false;
 
@@ -1964,11 +2017,12 @@ function describeEntryCollectionForLedDebug(entries, measureIndex = null, timest
     const notes = [];
     entries.forEach(entry => {
         (entry.Notes || []).forEach(note => {
+            const tie = note && ScoreTies.get(note);
             notes.push({
                 staffId: getResolvedStaffAssignmentIdFromNote(note),
                 midi: note?.halfTone != null ? note.halfTone + 12 : null,
                 isRest: !!(note?.isRest && note.isRest()),
-                isTieContinuation: !!(note?.NoteTie && note.NoteTie.StartNote && note.NoteTie.StartNote !== note)
+                isTieContinuation: !!(tie?.StartNote && tie.StartNote !== note)
             });
         });
     });
@@ -2000,6 +2054,7 @@ function collectRenderablePreviewNotesFromEntries(entries, previewDepthIndex) {
         });
     });
 
+    HandAssignment.mergePracticeUnisons?.(mergedNotes);
     return Array.from(mergedNotes.values());
 }
 
@@ -2011,7 +2066,8 @@ function makeLedPreviewEntrySignature(entries) {
             const staffId = Number(note?.ParentStaff?.id) || 0;
             const midi = note?.halfTone != null ? note.halfTone + 12 : 'rest';
             const length = note?.Length?.RealValue ?? 'na';
-            const tieState = (note?.NoteTie && note.NoteTie.StartNote && note.NoteTie.StartNote !== note) ? 'tiecont' : 'attack';
+            const tie = note && ScoreTies.get(note);
+            const tieState = tie?.StartNote && tie.StartNote !== note ? 'tiecont' : 'attack';
             const restFlag = (note?.isRest && note.isRest()) ? 'rest' : 'note';
             parts.push(`${staffId}:${midi}:${length}:${tieState}:${restFlag}`);
         });
@@ -2246,48 +2302,30 @@ const LED_PROTOCOL = {
 
 const virtualKeys = new Map();
 
-function updateLEDHardware(midi, newClass, oldClass) {
-    if (AppState.ledOutputMode !== 'midi') return;
-    if (!midiAccess) return;
-    const lightsOutId = document.getElementById('midi-lights').value;
-    if (lightsOutId === 'none') return;
-    const output = midiAccess.outputs.get(lightsOutId);
-    if (!output || output.state === 'disconnected') return;
+function releaseMidiLight(midi, { output, offStatus }) {
+    // A selection change has already updated the controls. Release the actual
+    // destination of this note, even when the new selection is None.
+    AppState.hardwareLEDState.delete(midi);
+    if (output.state === 'disconnected') return;
+    rememberOutgoingMidiMessage(offStatus, midi, 0);
+    output.send([offStatus, midi, 0]);
+}
 
-    const noteWasLit = isMidiLedRenderableState(oldClass);
-    const noteShouldBeLit = isMidiLedRenderableState(newClass);
-    const noteOnStatus = getMidiLightsStatus(0x90);
-    const noteOffStatus = getMidiLightsStatus(0x80);
+function updateLEDHardware(midi, state, output) {
+    const active = AppState.hardwareLEDState.get(midi);
+    const light = output && isMidiLedRenderableState(state);
+    if (active && (!light || active.output !== output)) releaseMidiLight(midi, active);
+    if (!light || active?.output === output) return;
 
-    if (noteWasLit && !noteShouldBeLit) {
-        rememberOutgoingMidiMessage(noteOffStatus, midi, 0);
-        output.send([noteOffStatus, midi, 0]);
-        return;
-    }
-
-    if (noteShouldBeLit) {
-        const velocity = LedEngine.getMidiVelocityForState(newClass || 'expected-r');
-        rememberOutgoingMidiMessage(noteOnStatus, midi, velocity);
-        output.send([noteOnStatus, midi, velocity]);
-    }
+    const status = getMidiLightsStatus(0x90);
+    const velocity = LedEngine.getMidiVelocityForState(state);
+    rememberOutgoingMidiMessage(status, midi, velocity);
+    output.send([status, midi, velocity]);
+    AppState.hardwareLEDState.set(midi, { output, offStatus:getMidiLightsStatus(0x80) });
 }
 
 function wipeHardwareLEDs() {
-    if (AppState.ledOutputMode !== 'midi') return;
-    if (!midiAccess) return;
-    const lightsOutId = document.getElementById('midi-lights').value;
-    if (lightsOutId === 'none') return;
-    const output = midiAccess.outputs.get(lightsOutId);
-    if (!output || output.state === 'disconnected') return;
-
-    const noteOffStatus = getMidiLightsStatus(0x80);
-    AppState.hardwareLEDState.forEach((colorClass, midi) => {
-        if (isMidiLedRenderableState(colorClass)) {
-            rememberOutgoingMidiMessage(noteOffStatus, midi, 0);
-            output.send([noteOffStatus, midi, 0]);
-        }
-    });
-    AppState.hardwareLEDState.clear();
+    AppState.hardwareLEDState.forEach((target, midi) => releaseMidiLight(midi, target));
 }
 
 
@@ -2382,6 +2420,10 @@ function renderVirtualKeyboard(currentEntries = null, currentMeasureIdx = null, 
     });
 
     AppState.pressedKeys.forEach(midi => {
+        // A held ornament is neutral. Leave the existing target or preview
+        // visible if its pitch becomes required on the next beat.
+        const owners = liveInputNotes.get(midi);
+        if (owners && Array.from(owners.values()).every(press => press.ornament)) return;
         const previewState = previewStateMap.get(midi) || null;
         if (
             AppState.heldCorrectNotes.has(midi) &&
@@ -2437,22 +2479,14 @@ function renderVirtualKeyboard(currentEntries = null, currentMeasureIdx = null, 
     LedEngine.renderFromStates(displayStates);
     LedEngine.renderOutputs();
 
+    const lightsId = AppState.ledOutputMode === 'midi' && !window.MidiLedTestController?.isRunning
+        ? document.getElementById('midi-lights').value : 'none';
+    const lights = lightsId !== 'none' ? midiAccess?.outputs.get(lightsId) : null;
+    const output = lights?.state === 'disconnected' ? null : lights;
     for (let i = 21; i <= 108; i++) {
         const desiredClass = displayStates.get(i) || null;
-        
         updateVirtualKeyVisual(i, desiredClass);
-
-        const hardwareDesiredClass = desiredStates.get(i) || null;
-        const currentHardwareClass = AppState.hardwareLEDState.get(i) || null;
-        if (currentHardwareClass !== hardwareDesiredClass) {
-            updateLEDHardware(i, hardwareDesiredClass, currentHardwareClass);
-            
-            if (hardwareDesiredClass) {
-                AppState.hardwareLEDState.set(i, hardwareDesiredClass);
-            } else {
-                AppState.hardwareLEDState.delete(i);
-            }
-        }
+        if (output || AppState.hardwareLEDState.size) updateLEDHardware(i, desiredStates.get(i), output);
     }
 }
 
@@ -2710,9 +2744,13 @@ function playLocalPianoNote(midi, velocity = 100, durationMs = null, options = {
 
     if (options.playbackRunId != null && (options.playbackRunId !== playbackRunId || !AppState.isPlaying)) return;
 
-    if (!pianoSamplerReady && !options.livePress?.sampleReady) {
-        const singleKey = options.livePress?.source === 'ui' && !pianoSamplerReadyPromise;
-        const loading = singleKey ? prepareVirtualSample(midi) : ensurePianoSamplerLoaded();
+    if (!pianoSamplerReady && !pianoSampler.layeredReady && !options.livePress?.sampleReady) {
+        // Restored desktop pianos wait for first use. Let a first monitored
+        // MIDI key use the same quick Standard attack as a virtual key.
+        const singleKey = (options.livePress?.source === 'ui' ||
+            (options.livePress?.source === 'midi' && SalamanderPiano.isDesktopQuality(AppState.pianoQuality))) &&
+            !pianoSamplerReadyPromise;
+        const loading = singleKey ? prepareVirtualSample(midi, true) : ensurePianoSamplerLoaded();
         loading
             .then(() => {
                 // A live note may already have ended or been replaced while samples loaded.
@@ -2735,15 +2773,17 @@ function playLocalPianoNote(midi, velocity = 100, durationMs = null, options = {
     // Tone captures release on each source at attack; restore the shared default
     // synchronously so ordinary score notes and live input keep their envelope.
     const savedRelease = pianoSampler.release;
+    let voice;
     try {
         if (options.staccato) pianoSampler.release = Math.min(savedRelease, 0.08);
-        pianoSampler.triggerAttack(noteName, liveTime, normalized.gain);
+        voice = pianoSampler.triggerAttack(noteName, liveTime, normalized.gain,
+            options.layerVelocity ?? normalized.midi, !!options.livePress);
     } finally {
         pianoSampler.release = savedRelease;
     }
     if (Number.isFinite(durationMs) && durationMs > 0) {
         const scheduleRelease = options.playbackRunId != null ? schedulePlaybackTimeout : setTimeout;
-        scheduleRelease(() => pianoSampler.triggerRelease(noteName, getLiveAudioTime()), durationMs);
+        scheduleRelease(() => pianoSampler.triggerRelease(noteName, getLiveAudioTime(), voice), durationMs);
     }
 }
 
@@ -2812,8 +2852,7 @@ function sendMidiOutExpressionLevel(value = AppState.midiOutVolume) {
     return true;
 }
 
-function sendMidiOutNoteOn(midi, velocity = 100) {
-    const output = getSelectedMidiOutOutput();
+function sendMidiOutNoteOn(midi, velocity = 100, output = getSelectedMidiOutOutput()) {
     if (!output) return false;
     const status = getMidiOutStatus(0x90);
     const finalVelocity = normalizeLiveVelocity(velocity).midi;
@@ -2837,9 +2876,15 @@ function schedulePlaybackForDestinations(midi, durationMs, velocity = 100, optio
         playScheduledPlaybackNote(midi, velocity, durationMs, options);
     }
 
-    if (options.toMidiOut && sendMidiOutNoteOn(midi, velocity)) {
+    if (options.toMidiOut) {
+        // A route change applies to future attacks. This note still belongs
+        // to the port and channel where it started.
+        const output = getSelectedMidiOutOutput();
+        if (!sendMidiOutNoteOn(midi, velocity, output)) return;
+        const note = {midi, output, offStatus:getMidiOutStatus(0x80)};
+        activeScoreMidiNotes.add(note);
         schedulePlaybackTimeout(() => {
-            sendMidiOutNoteOff(midi);
+            if (activeScoreMidiNotes.delete(note)) sendMidiOutNoteOff(midi, output, note.offStatus);
         }, durationMs);
     }
 }
@@ -2864,6 +2909,7 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
             playLocalPianoNote(midi, localAudioVelocity, null, {
                 lowLatencyLive: source === 'ui' ? true : !!AppState.liveLowLatencyMonitoringEnabled,
                 livePress: press,
+                layerVelocity: liveVelocity,
                 retrigger: true
             });
         }
@@ -2884,13 +2930,21 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
             return;
         }
         
-        if (AppState.isPlaying) {
+        // Keep monitoring and key releases live during the count, without grading.
+        if (AppState.isPlaying && !AppState.countInActive) {
             if (source === 'midi' && AppState.mode === 'realtime' && Number.isFinite(eventTime) &&
                 creditQueuedRealtimeAttack(midi, eventTime)) {
                 renderVirtualKeyboard();
                 return;
             }
             const expectedMatch = findExpectedMatchForMidi(midi);
+            // A real target always wins. An optional ornament must not reserve
+            // an attack that happens to have the same pitch on a later beat.
+            if (!expectedMatch && ScoreOrnaments.match(midi)) {
+                press.ornament = true;
+                renderVirtualKeyboard();
+                return;
+            }
             const sustainMatch = !expectedMatch ? findSatisfiedOrSustainedMatchForMidi(midi) : null;
             const repeatCarryReservation = (!expectedMatch && sustainMatch?.source === 'already-hit')
                 ? tryReserveSingleHandEarlyGrace(midi)
@@ -2957,6 +3011,7 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
 
             if (isCorrect) {
                 expectedMatch.hit = true;
+                ScoreOrnaments.hit(expectedMatch);
                 if (AppState.mode === 'wait' || AppState.mode === 'follow') {
                     checkWaitModeAdvance(followAttackTime);
                 }
@@ -2998,7 +3053,7 @@ function releaseLiveInputNote(midi, owner) {
     // the full bank. Release the pitch when its last local owner leaves.
     if (press.local && ![...owners.values()].some(other => other.local)) {
         const noteName = getSamplerNoteName(midi);
-        if (noteName) pianoSampler.triggerRelease(noteName, getLiveAudioTime());
+        if (noteName) pianoSampler.releaseLive(noteName, getLiveAudioTime());
     }
     if (press.output && !sharesLiveOutput(owners, press)) {
         sendMidiOutNoteOff(midi, press.output, press.offStatus);
@@ -3118,13 +3173,11 @@ function applyModeSettings() {
     const playbackRow = document.querySelector('.practice-playback-row');
     const waitNoteRow = document.getElementById('practice-wait-note-row');
     const waitNote = document.getElementById('practice-wait-note');
-    const lowLatencyPlaybackCheckbox = document.getElementById('check-low-latency-playback');
 
     if (practiceLeftToggle) practiceLeftToggle.checked = AppState.practice.left;
     if (practiceRightToggle) practiceRightToggle.checked = AppState.practice.right;
     if (playbackLeftToggle) playbackLeftToggle.checked = AppState.playback.left;
     if (playbackRightToggle) playbackRightToggle.checked = AppState.playback.right;
-    if (lowLatencyPlaybackCheckbox) lowLatencyPlaybackCheckbox.checked = !!AppState.lowLatencyPlaybackEnabled;
 
     // Keep Audio/Routing hand-staff preferences untouched when switching modes.
     // Wait mode blocks score playback behaviorally, but it must not rewrite or visually
@@ -3162,8 +3215,8 @@ function applyModeSettings() {
     if (midiOutOtherToggle) midiOutOtherToggle.disabled = isWait || !getSelectedMidiOutOutput();
 
     let modeNote = '';
-    if (isWait) modeNote = 'Audio playback is unavailable in Wait mode.';
-    else if (isFollow) modeNote = 'Playback is automatically set to the opposite hand in Follow Me.';
+    if (isWait) modeNote = 'Score playback off';
+    else if (isFollow) modeNote = AppState.playback.left ? 'Left hand automatically' : 'Right hand automatically';
     waitNoteRow?.classList.toggle('is-hidden', !modeNote);
     waitNoteRow?.classList.toggle('is-disabled-context', playbackDisabled && !!modeNote);
     if (waitNote) {
@@ -3171,13 +3224,6 @@ function applyModeSettings() {
         waitNote.classList.toggle('is-disabled', !modeNote);
     }
     syncTrainerRoutingUiState();
-}
-
-function syncLowLatencyPlaybackPreferenceUi() {
-    const lowLatencyPlaybackCheckbox = document.getElementById('check-low-latency-playback');
-    if (lowLatencyPlaybackCheckbox) {
-        lowLatencyPlaybackCheckbox.checked = !!AppState.lowLatencyPlaybackEnabled;
-    }
 }
 
 function initLedSimulatorToggleControl() {
@@ -3242,6 +3288,12 @@ document.getElementById('btn-fullscreen-keyboard').addEventListener('click', () 
     document.getElementById('check-keyboard').click();
 });
 
+document.getElementById('check-measure-highlight').addEventListener('change', (e) => {
+    AppState.measureHighlightEnabled = e.target.checked;
+    setStoredBool(TRAINER_MEASURE_HIGHLIGHT_STORAGE_KEY, AppState.measureHighlightEnabled);
+    GeometryEngine.renderMeasureHighlight();
+});
+
 document.getElementById('check-feedback').addEventListener('change', (e) => {
     AppState.feedbackEnabled = e.target.checked;
     setStoredBool(TRAINER_FEEDBACK_STORAGE_KEY, AppState.feedbackEnabled);
@@ -3284,6 +3336,7 @@ document.querySelectorAll('input[name="practice-mode"]').forEach((radio) => {
 // Replaying iterator steps restores OSMD's own repeat/ending state.
 function seekCompanionVisit(step) {
     pausePlaybackFromToolbar();
+    AppState.resumePending = false;
     globalThis.PracticeHistory?.interrupt();
     osmd.cursor.reset();
     for (let i = 0; i < step && !osmd.cursor.Iterator.EndReached; i++) {
@@ -3317,6 +3370,7 @@ function consumeImmediateResumeStartFlag() {
 let playbackRunId = 0;
 const playbackTimeouts = new Set();
 const playbackFrames = new Set();
+const activeScoreMidiNotes = new Set();
 let playbackStartPending = false;
 
 function cancelPlaybackRun() {
@@ -3351,17 +3405,15 @@ function schedulePlaybackFrame(callback) {
 }
 
 function doCountInAndStart(callback) {
-    const mIdx = osmd.cursor.Iterator.CurrentMeasureIndex;
-    let beats = 4; 
-    
-    if (osmd.Sheet.SourceMeasures[mIdx] && osmd.Sheet.SourceMeasures[mIdx].ActiveTimeSignature) {
-        beats = osmd.Sheet.SourceMeasures[mIdx].ActiveTimeSignature.Numerator;
-    } else if (osmd.Sheet.SourceMeasures[0] && osmd.Sheet.SourceMeasures[0].ActiveTimeSignature) {
-        beats = osmd.Sheet.SourceMeasures[0].ActiveTimeSignature.Numerator;
-    }
-
-    const currentRunningBpm = AppState.baseBpm * AppState.speedPercent;
-    const beatDurationSeconds = 60 / currentRunningBpm;
+    const measures = osmd.Sheet.SourceMeasures;
+    const measure = measures[osmd.cursor.Iterator.CurrentMeasureIndex];
+    const meter = measure?.ActiveTimeSignature || measures[0]?.ActiveTimeSignature;
+    const beats = Math.max(1, Number(meter?.Numerator) || 4);
+    const denominator = Math.max(1, Number(meter?.Denominator) || 4);
+    // Match the upcoming score beat. Wait ticks independently in quarter notes.
+    const quartersPerClick = AppState.mode === 'wait' ? 1 : 4 / denominator;
+    const currentRunningBpm = (measure?.TempoInBPM || AppState.baseBpm) * AppState.speedPercent;
+    const beatDurationSeconds = quartersPerClick * 60 / currentRunningBpm;
     let beatCount = 0;
     
     AppState.countInActive = true;
@@ -3396,7 +3448,7 @@ function doCountInAndStart(callback) {
 }
 
 document.getElementById('canvas-wrapper').addEventListener('click', (e) => {
-    if (!osmd.GraphicSheet || AppState.isPlaying) return;
+    if (!osmd.GraphicSheet || AppState.isPlaying || window.HandPreview?.active) return;
     if (isAnyToolbarPanelOpen()) return;
 
     const svgPoint = GeometryEngine.clientPointToSvg(e.clientX, e.clientY);
@@ -3421,6 +3473,7 @@ document.getElementById('canvas-wrapper').addEventListener('click', (e) => {
         }
 
         Tone.Transport.stop();
+        AppState.resumePending = false;
 
         osmd.cursor.reset();
         while (!osmd.cursor.Iterator.EndReached && osmd.cursor.Iterator.CurrentMeasureIndex < targetMeasureIdx) {
@@ -3486,8 +3539,9 @@ function syncFullscreenUi() {
     document.body.classList.toggle('app-fullscreen-midiweb', fullscreenActive && isMidiWebBrowser());
     if (scoreFullscreenButton) {
         scoreFullscreenButton.classList.toggle('is-active', fullscreenActive);
-        if (layoutChanged) {
-            if (fullscreenActive) document.getElementById('btn-fullscreen-keyboard').after(scoreFullscreenButton);
+        const inToolbar = fullscreenActive && !toolbarNav.hidden;
+        if (inToolbar !== toolbarNav.contains(scoreFullscreenButton)) {
+            if (inToolbar) document.getElementById('btn-fullscreen-keyboard').after(scoreFullscreenButton);
             else scoreFullscreenOverlay.append(scoreFullscreenButton);
             if (restoreFocus) scoreFullscreenButton.focus({ preventScroll: true });
         }
@@ -3572,9 +3626,7 @@ function setPlaybackReady(ready) {
 
 function updatePlayPauseButton() {
     document.body.classList.toggle('app-playing', !!AppState.isPlaying);
-    if (playPauseButton) {
-        playPauseButton.textContent = AppState.isPlaying ? '⏸ Pause' : '▶ Play';
-    }
+    ToolbarUI.syncPlaybackToolbar(AppState.isPlaying);
     globalThis.PracticeUI?.sync();
 }
 
@@ -3593,6 +3645,7 @@ function preserveMusicAreaScroll(callback) {
 }
 
 async function startPlaybackFromToolbar() {
+    if (globalThis.HandPreview?.active) return;
     if (!hasPlayableScore || !osmd.cursor?.Iterator || AppState.isPlaying || playbackStartPending) return;
     // Leave the finished attempt available for review until the player chooses Play.
     if (osmd.cursor.Iterator.EndReached) resetPlaybackToLoopStart(false);
@@ -3632,7 +3685,8 @@ async function startPlaybackFromToolbar() {
 
         applyToneLatencyProfileForMode();
 
-        doCountInAndStart(() => {
+        function startScore() {
+            AppState.resumePending = false;
             osmd.cursor.show();
             handleAutoScroll(false, isFullscreenActive());
             Tone.Transport.bpm.value = AppState.baseBpm * AppState.speedPercent;
@@ -3643,7 +3697,10 @@ async function startPlaybackFromToolbar() {
             globalThis.PianoPractice?.begin();
             globalThis.PracticeHistory?.begin(osmd.cursor.Iterator.CurrentMeasureIndex);
             playbackLoop(AppState.mode !== 'wait');
-        });
+        }
+        const countIn = AppState.resumePending ? AppState.resumeCountInEnabled : AppState.playCountInEnabled;
+        if (countIn) doCountInAndStart(startScore);
+        else startScore();
     } finally {
         if (runId === playbackRunId) playbackStartPending = false;
         globalThis.PracticeUI?.sync();
@@ -3653,11 +3710,22 @@ async function startPlaybackFromToolbar() {
 function silencePlaybackOutputsImmediately() {
     try {
         pianoSampler.releaseAll?.();
-        lowLatencyPlaybackSynth.releaseAll?.();
     } catch (err) {
         console.warn('Could not release Tone.js playback voices immediately.', err);
     }
 
+    // Pause and Reset cancel the scheduled note-offs. The controller messages
+    // below silence the current route only, so release any earlier routes too.
+    if (activeScoreMidiNotes.size) {
+        const output = getSelectedMidiOutOutput();
+        const offStatus = getMidiOutStatus(0x80);
+        for (const note of activeScoreMidiNotes) {
+            if (note.output !== output || note.offStatus !== offStatus) {
+                sendMidiOutNoteOff(note.midi, note.output, note.offStatus);
+            }
+        }
+        activeScoreMidiNotes.clear();
+    }
     if (midiAccess) {
         const outId = document.getElementById('midi-out')?.value;
         if (outId && outId !== 'none') {
@@ -3726,6 +3794,8 @@ function stopPlaybackState({ pauseTransport = true } = {}) {
 }
 
 function pausePlaybackFromToolbar() {
+    // Cancelling a count-in keeps the original Play or Resume choice.
+    if (AppState.isPlaying && !AppState.countInActive) AppState.resumePending = true;
     const finalTime = globalThis.SpeedTrainer?.takePausedBoundary();
     const target = AppState.currentExpectedContext;
     const interruptedLoop = AppState.isPlaying && target?.loopBoundary && document.getElementById('check-looper').checked;
@@ -3757,6 +3827,7 @@ function pausePlaybackFromToolbar() {
 }
 
 function resetPlaybackForLoadedScore() {
+    AppState.resumePending = false;
     stopPlaybackState({ pauseTransport: false });
 
     GeometryEngine.clearSvgFeedback();
@@ -3774,9 +3845,18 @@ if (playPauseButton) {
     };
 }
 
+document.getElementById('btn-floating-pause').addEventListener('click', () => {
+    if (AppState.isPlaying) pausePlaybackFromToolbar();
+});
+document.getElementById('check-hide-toolbar').addEventListener('change', event => {
+    setStoredBool(HIDE_TOOLBAR_STORAGE_KEY, event.target.checked);
+    ToolbarUI.syncPlaybackToolbar(AppState.isPlaying);
+});
+
 document.getElementById('btn-reset').onclick = () => resetPlaybackToLoopStart(true);
 function resetPlaybackToLoopStart(fromToolbar) {
     if (!hasPlayableScore || !osmd.cursor?.Iterator) return;
+    AppState.resumePending = false;
     cancelPlaybackRun();
     AppState.isPlaying = false; 
     AppState.countInActive = false;
@@ -3810,6 +3890,10 @@ function resetPlaybackToLoopStart(fromToolbar) {
     AppState.lastLedPreviewEvents = [];
     clearVisuals();
     if (AppState.ledOutputMode === 'wled') {
+        // As on Pause, discard the held-key frame rebuilt by clearVisuals
+        // before the animation loop can send it back to the strip.
+        LedEngine.clear();
+        WLEDController.clearLastSignature();
         WLEDController.forceClear().catch(() => {});
     }
     if (fromToolbar) hideToolbarPanels();
@@ -3967,7 +4051,10 @@ const speedInput = document.getElementById('val-speed');
 const bpmInput = document.getElementById('val-bpm');
 
 function syncTempoMetronomeDependentUi() {
-    const metronomeEnabled = !!document.getElementById('check-metronome')?.checked;
+    const clicksEnabled = document.getElementById('check-metronome').checked ||
+        AppState.playCountInEnabled || AppState.resumeCountInEnabled ||
+        (AppState.looper.enabled && AppState.loopCountInEnabled);
+    document.getElementById('metronome-options').hidden = !clicksEnabled;
     const hasMidiOut = !!getSelectedMidiOutOutput();
     const midiOutModeEnabled = !!document.getElementById('check-metronome-midiout')?.checked;
     const metroVolumeLabel = document.getElementById('tempo-metro-volume-label');
@@ -3981,21 +4068,21 @@ function syncTempoMetronomeDependentUi() {
     const midiOutHint = document.getElementById('tempo-midiout-metronome-hint');
 
     if (metroVolumeLabel) {
-        metroVolumeLabel.textContent = midiOutModeEnabled ? 'Level' : 'Volume';
-        metroVolumeLabel.setAttribute('aria-disabled', metronomeEnabled ? 'false' : 'true');
+        metroVolumeLabel.textContent = midiOutModeEnabled ? 'Click level' : 'Click volume';
+        metroVolumeLabel.setAttribute('aria-disabled', clicksEnabled ? 'false' : 'true');
     }
 
     for (const control of metroControls) {
         if (!control) continue;
-        control.disabled = !metronomeEnabled;
-        control.closest('label')?.classList.toggle('is-disabled', !metronomeEnabled);
+        control.disabled = !clicksEnabled;
+        control.closest('label')?.classList.toggle('is-disabled', !clicksEnabled);
     }
 
     if (midiOutHint) {
         midiOutHint.textContent = hasMidiOut
             ? 'Uses GM percussion on the selected MIDI Out device.'
             : 'Select a MIDI Out device to hear metronome clicks on Channel 10. Some keyboards require a drum (Ch 10) or multi-timbral mode to avoid piano sounds.';
-        midiOutHint.classList.toggle('is-disabled', !metronomeEnabled || !hasMidiOut);
+        midiOutHint.classList.toggle('is-disabled', !clicksEnabled || !hasMidiOut);
     }
 }
 
@@ -4128,17 +4215,65 @@ if (fullscreenOnPlayCheckbox) {
     });
 }
 
-const lowLatencyPlaybackCheckbox = document.getElementById('check-low-latency-playback');
-if (lowLatencyPlaybackCheckbox) {
-    syncLowLatencyPlaybackPreferenceUi();
-    lowLatencyPlaybackCheckbox.addEventListener('change', (e) => {
-        AppState.lowLatencyPlaybackEnabled = e.target.checked;
-        setStoredBool(TRAINER_LOW_LATENCY_PLAYBACK_STORAGE_KEY, AppState.lowLatencyPlaybackEnabled);
-        if (!AppState.lowLatencyPlaybackEnabled) {
-            try { lowLatencyPlaybackSynth.releaseAll?.(); } catch (_) {}
-        }
-    });
+const pianoQualitySelect = document.getElementById('piano-quality');
+// Never start a desktop-sized decode from a backup imported on a tablet.
+if (!SalamanderPiano.isDesktop()) {
+    for (const option of Array.from(pianoQualitySelect.options)) {
+        if (!SalamanderPiano.isDesktopQuality(option.value)) continue;
+        if (AppState.pianoQuality === option.value) AppState.pianoQuality = DEFAULT_PREFERENCES.pianoQuality;
+        option.remove();
+    }
 }
+
+function syncPianoQualitySelection() {
+    pianoQualitySelect.value = AppState.pianoQuality;
+    updatePianoQualityDescription();
+    updatePianoQualityStatus(pianoSampler.status);
+}
+syncPianoQualitySelection();
+
+async function applyPianoQuality(quality) {
+    const desktop = SalamanderPiano.isDesktopQuality(quality);
+    AppState.pianoQuality = quality;
+    if (!desktop) appLocalStorage.setItem(TRAINER_PIANO_QUALITY_STORAGE_KEY, quality);
+    const ready = syncPianoSound();
+    syncPianoQualitySelection();
+    await ready;
+    // A failed, canceled or superseded load must not become the startup choice.
+    if (desktop && AppState.pianoQuality === quality && pianoSampler.active === quality &&
+        pianoSampler.status.state === 'ready') {
+        appLocalStorage.setItem(TRAINER_PIANO_QUALITY_STORAGE_KEY, quality);
+    }
+}
+
+pianoQualitySelect.addEventListener('change', () => {
+    if (SalamanderPiano.isDesktopQuality(pianoQualitySelect.value)) {
+        updatePianoQualityDescription();
+        updatePianoQualityStatus(pianoSampler.status);
+        return;
+    }
+    applyPianoQuality(pianoQualitySelect.value);
+});
+document.getElementById('piano-quality-apply').addEventListener('click', () => {
+    pianoQualitySelect.focus({ preventScroll: true });
+    applyPianoQuality(pianoQualitySelect.value);
+});
+document.getElementById('piano-quality-action').addEventListener('click', () => {
+    if (pianoSampler.status.state !== 'error') return;
+    pianoQualitySelect.focus({ preventScroll: true });
+    applyPianoQuality(AppState.pianoQuality);
+});
+document.getElementById('piano-quality-reset').addEventListener('click', () => {
+    // Retire large buffers before loading anything else. A normal change to
+    // Standard would keep the old piano until all Standard samples are ready.
+    appLocalStorage.setItem(TRAINER_PIANO_QUALITY_STORAGE_KEY, 'standard');
+    AppState.pianoQuality = 'standard';
+    if (AppState.isPlaying || AppState.countInActive || playbackStartPending) pausePlaybackFromToolbar();
+    else pianoSampler.releaseAll();
+    pianoSampler.setQuality('standard');
+    syncPianoQualitySelection();
+    pianoQualitySelect.focus({ preventScroll: true });
+});
 
 const expressivePlaybackCheckbox = document.getElementById('check-expressive-playback');
 if (expressivePlaybackCheckbox) {
@@ -4373,6 +4508,7 @@ function syncLooperDependentUi() {
     const loopCountInCheckbox = document.getElementById('check-loop-countin');
     const loopCountInRow = document.getElementById('looper-countin-row');
     const loopEnabled = !!looperCheckbox?.checked;
+    syncTempoMetronomeDependentUi();
 
     if (loopCountInCheckbox) {
         loopCountInCheckbox.disabled = !loopEnabled;
@@ -4394,12 +4530,16 @@ looperCheckbox.addEventListener('change', () => {
     rememberScoreLoop();
 });
 
-const loopCountInCheckbox = document.getElementById('check-loop-countin');
-if (loopCountInCheckbox) {
-    loopCountInCheckbox.addEventListener('change', (e) => {
-        if (e.target.disabled) return;
-        AppState.loopCountInEnabled = e.target.checked;
-        setStoredBool(LOOP_COUNT_IN_STORAGE_KEY, AppState.loopCountInEnabled);
+for (const [id, field, key] of [
+    ['check-play-countin', 'playCountInEnabled', PLAY_COUNT_IN_STORAGE_KEY],
+    ['check-resume-countin', 'resumeCountInEnabled', RESUME_COUNT_IN_STORAGE_KEY],
+    ['check-loop-countin', 'loopCountInEnabled', LOOP_COUNT_IN_STORAGE_KEY]
+]) {
+    document.getElementById(id).addEventListener('change', ({target}) => {
+        if (target.disabled) return;
+        AppState[field] = target.checked;
+        setStoredBool(key, target.checked);
+        syncTempoMetronomeDependentUi();
     });
 }
 
@@ -4639,6 +4779,7 @@ function playbackLoop(startScoreClock = false) {
         updateTempo('percent', Math.round(AppState.speedPercent * 100));
     }
 
+    const previousContext = AppState.currentExpectedContext;
     AppState.currentExpectedContext = {
         measureIndex: currentMeasureIdx,
         timestamp: currentTimestamp,
@@ -4656,6 +4797,7 @@ function playbackLoop(startScoreClock = false) {
             drawExpectedNoteFeedback(note, true, currentMeasureIdx);
         }
     }
+    ScoreOrnaments.open(entries, previousContext);
     renderVirtualKeyboard(entries, currentMeasureIdx, currentTimestamp);
 
     // Startup display work can take longer than a short pickup. Start its
@@ -4679,11 +4821,12 @@ function playbackLoop(startScoreClock = false) {
 
         if (routeToLocalAudio || routeToMidiOut) {
                 if (!n.isRest()) {
-                    const isTieContinuation = n.NoteTie && n.NoteTie.StartNote !== n;
+                    const tie = ScoreTies.get(n);
+                    const isTieContinuation = tie && tie.StartNote !== n;
                     if (!isTieContinuation) {
                         const m = n.halfTone + 12;
 
-                        const combinedLength = (n.NoteTie && n.NoteTie.StartNote === n)
+                        const combinedLength = (tie && tie.StartNote === n)
                             ? getCombinedTieLength(n)
                             : n.Length.RealValue;
 
@@ -4716,19 +4859,21 @@ function playbackLoop(startScoreClock = false) {
     }
 
     const trainingEventTime = globalThis.SpeedTrainer?.active ? osmd.cursor.Iterator.CurrentEnrolledTimestamp.RealValue : null;
+    // OSMD clears the outgoing entries in place when the iterator advances.
+    const noteLength = entries[0]?.Notes?.[0]?.Length?.RealValue;
     osmd.cursor.Iterator.moveToNext();
     
     const nextMeasureIdx = osmd.cursor.Iterator.CurrentMeasureIndex;
     let nextTimestamp = osmd.cursor.Iterator.currentTimeStamp.RealValue;
     const isEndReached = osmd.cursor.Iterator.EndReached;
     
-    let fallbackLength = 1;
-    if (entries && entries[0] && entries[0].Notes && entries[0].Notes.length > 0) {
-        fallbackLength = entries[0].Notes[0].Length.RealValue;
-    }
-
     if (isEndReached) {
-        nextTimestamp = currentTimestamp + fallbackLength;
+        // The final event runs to the written bar end, including any remaining
+        // sustain in another voice. Use the note only if bar timing is absent.
+        const barEnd = currentMeasure?.AbsoluteTimestamp?.RealValue + currentMeasure?.Duration?.RealValue;
+        nextTimestamp = Number.isFinite(barEnd) && barEnd > currentTimestamp
+            ? barEnd
+            : currentTimestamp + (noteLength || 1);
     }
 
     const beatsToWait = window.PTTiming.getTraversalBeatsToWait({
@@ -4736,14 +4881,13 @@ function playbackLoop(startScoreClock = false) {
         currentTimestamp,
         nextMeasureIdx,
         nextTimestamp,
-        fallbackLength,
         getMeasureTimingInfo
     });
-    globalThis.CompanionPDF?.beginBeat(currentMeasure, currentTimestamp, beatsToWait);
-
     const currentRunningBpm = AppState.baseBpm * AppState.speedPercent;
     const waitSeconds = beatsToWait * (60 / currentRunningBpm);
     const playbackWindowStartSec = AppState.mode === 'wait' ? Tone.now() : AppState.anchorTime;
+    globalThis.CompanionPDF?.beginBeat(currentMeasure, currentTimestamp, beatsToWait,
+        AppState.mode === 'wait' ? 0 : (playbackWindowStartSec + waitSeconds - Tone.now()) * 1000);
     if (AppState.mode === 'realtime') {
         // MIDIMessageEvent.timeStamp and performance.now() share a time origin.
         const start = performance.now() + (playbackWindowStartSec - Tone.now()) * 1000;
@@ -4880,15 +5024,6 @@ function playbackLoop(startScoreClock = false) {
         } else {
             startVisualSustains();
             const advanceDelayMs = AppState.mode === 'follow' ? Math.max(0, timeToWaitMs) : 10;
-            if (AppState.mode === 'follow') {
-                scheduleMetronomeForPlaybackWindow(
-                    playbackWindowStartSec,
-                    currentMeasureIdx,
-                    currentTimestamp,
-                    waitSeconds,
-                    beatsToWait
-                );
-            }
             schedulePlaybackTimeout(() => {
                 if (AppState.isPlaying && (AppState.mode === 'wait' || AppState.mode === 'follow')) {
                     processMissedNotes();
@@ -4992,13 +5127,17 @@ LedEngine.init();
 WLEDController.clearLastSignature();
 initLedOutputControls();
 applyPersistedTrainerAndSettingsPreferences();
-if (AppState.audioEnabled.instrument) preparePianoSounds();
+if (AppState.pianoQuality !== 'standard') pianoSampler.report('idle', AppState.pianoQuality);
+// Always let a low-memory device reach Reset to Standard before loading a
+// saved Studio or Concert piano, even with MIDI monitoring already enabled.
+if (AppState.audioEnabled.instrument && !SalamanderPiano.isDesktopQuality(AppState.pianoQuality)) preparePianoSounds();
 document.getElementById('virtual-keyboard').addEventListener('pointerover', event => {
-    if (pianoSamplerReadyPromise || !AppState.audioEnabled.virtual) return;
+    if (pianoSamplerReadyPromise || pianoSampler.layeredReady || !AppState.audioEnabled.virtual) return;
     const key = event.target.closest('.key');
     if (key) prepareVirtualSample(Number(key.dataset.midi)).catch(() => {});
 });
 document.addEventListener('change', event => {
+    if (event.target === pianoQualitySelect) return;
     if (event.target.id === 'enable-instrument' && AppState.audioEnabled.instrument) preparePianoSounds();
     else if (AppState.currentScoreData && !pianoSamplerReady) preparePianoSounds();
 });
@@ -5036,13 +5175,3 @@ startLedPulseLoop();
 
 
 window.syncTrainerRoutingUiState = syncTrainerRoutingUiState;
-
-
-
-
-// ensure synth cleanup
-function releaseLowLatencySynth() {
-    if (lowLatencySynth) {
-        try { lowLatencySynth.releaseAll(); } catch(e) {}
-    }
-}

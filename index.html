@@ -18,7 +18,6 @@
     <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
     <link rel="manifest" href="site.webmanifest">
 
-    <link rel="modulepreload" href="js/pdf-companion.js">
     <style>
         html[data-starting] body > :not(#startup-status) { visibility: hidden !important; }
         #startup-status { position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center; margin: 0;
@@ -26,13 +25,20 @@
     </style>
     <script>
         window.__PT_READY__ = (async () => {
-            const FALLBACK_ASSET_VERSION = '1.61-lan.11';
+            const FALLBACK_ASSET_VERSION = '1.62-rc.1-lan.12';
+            // Keep cached scripts and styles in sync when main ships between releases.
+            const ASSET_REVISION = 'be51ad5';
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 3000);
             let manifest;
+            let showWifiCode = false;
             try {
                 const response = await fetch('version.json?t=' + Date.now(), {cache:'no-store', signal:controller.signal});
-                if (response.ok) manifest = await response.json();
+                if (response.ok) {
+                    manifest = await response.json();
+                    showWifiCode = ['127.0.0.1', 'localhost'].includes(location.hostname) &&
+                        response.headers?.get('X-Piano-Trainer-WiFi') === '1';
+                }
             } catch {
                 // The embedded version also works when the manifest is unavailable.
             } finally {
@@ -41,7 +47,33 @@
             window.__PT_APP_MANIFEST__ = manifest || {};
             const release = typeof manifest?.version === 'string' ? manifest.version.trim() : '';
             window.__PT_ASSET_VERSION__ = release || FALLBACK_ASSET_VERSION;
-            const version = '?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__);
+            const version = '?v=' + encodeURIComponent(window.__PT_ASSET_VERSION__) + '&rev=' + ASSET_REVISION;
+
+            // Relative imports drop their parent's query string. Give the entire
+            // reader (including lazy photo review) one version before preloading.
+            const imports = {};
+            for (const name of [
+                'pdf-audiveris', 'pdf-barline-controls', 'pdf-beat-anchors', 'pdf-beat-placement',
+                'pdf-box-review', 'pdf-column-match', 'pdf-desktop-analysis', 'pdf-editor-layout',
+                'pdf-generated-scan', 'pdf-highlight-review', 'pdf-measure-detection', 'pdf-omr-layout',
+                'pdf-pitch-match', 'pdf-reading-pages', 'pdf-reference-staff', 'pdf-scan-hints',
+                'pdf-scan-layout', 'pdf-scan-octaves', 'pdf-scan-review', 'pdf-score-positions',
+                'pdf-tab-beats', 'pdf-tab-digits', 'pdf-view-layout', 'pdf-visits', 'pdf-written-beats',
+                'pdf-xml-beats', 'score-images', 'score-image-cleanup', 'score-image-review',
+                'quick-start-content'
+            ]) {
+                const path = './js/' + name + '.js';
+                imports[path] = path + version;
+            }
+            const map = document.createElement('script');
+            map.type = 'importmap';
+            map.textContent = JSON.stringify({imports});
+            document.head.append(map);
+            const pdfUrl = 'js/pdf-companion.js' + version;
+            const preload = document.createElement('link');
+            preload.rel = 'modulepreload';
+            preload.href = pdfUrl;
+            document.head.append(preload);
 
             function load(element) {
                 return new Promise((resolve, reject) => {
@@ -58,9 +90,12 @@
                 return load(script);
             }
 
-            const css = document.createElement('link');
-            css.rel = 'stylesheet';
-            css.href = 'style.css' + version;
+            function loadStyle(path) {
+                const css = document.createElement('link');
+                css.rel = 'stylesheet';
+                css.href = path + version;
+                return load(css);
+            }
             const markup = document.readyState === 'loading'
                 ? new Promise(resolve => document.addEventListener('readystatechange', resolve, {once:true}))
                 : Promise.resolve();
@@ -80,16 +115,22 @@
                 'js/midi.js',
                 'js/gpx-pickup.js',
                 'js/midi-import.js',
+                'js/score-ties.js',
+                'js/score-ornaments.js',
                 'js/feedback-engine.js',
                 'js/feedback-debug.js',
                 'js/trainer-timing.js',
                 'js/hand-assignment.js',
+                'js/hand-preview-notes.js',
+                'js/hand-preview.js',
+                'js/instrument-visibility.js',
                 'js/score-expression-source.js',
                 'js/score-expression.js',
                 'js/speed-trainer.js',
                 'js/practice-history.js',
                 'js/practice-transfer.js',
                 'js/server-practice.js',
+                'js/salamander-piano.js',
                 'js/trainer-core.js',
                 'js/numeric-controls.js',
                 'js/appearance.js',
@@ -99,15 +140,17 @@
             // Controls need real dimensions and both audio and notation libraries.
             await Promise.all([
                 markup,
-                load(css),
+                loadStyle('style.css'),
+                loadStyle('assets/toolbar.css'),
                 loadScript('assets/js/Tone.js'),
                 loadScript('assets/js/opensheetmusicdisplay.min.js')
             ]);
+            if (showWifiCode) document.getElementById('help-wifi-code').hidden = false;
             await Promise.all(scripts.map(loadScript));
 
             const pdf = document.createElement('script');
             pdf.type = 'module';
-            pdf.src = 'js/pdf-companion.js';
+            pdf.src = pdfUrl;
             await load(pdf);
             document.getElementById('startup-status').remove();
             document.documentElement.removeAttribute('data-starting');
@@ -151,10 +194,10 @@
     </div>
     <dialog id="piano-dialog"></dialog>
 
-    <nav id="static-menu">
+    <nav id="static-menu" aria-label="Practice controls">
         <div class="menu-left">
-            <button id="btn-scores">🎼 Scores</button>
-            <button type="button" id="pdf-toggle" popovertarget="pdf-view-menu" hidden>View <span aria-hidden="true">▾</span></button>
+            <button id="btn-scores" data-tool="scores" title="Scores" aria-label="Scores"><span>Scores</span></button>
+            <button type="button" id="pdf-toggle" data-tool="view" title="Score view" popovertarget="pdf-view-menu" hidden>View <span aria-hidden="true">▾</span></button>
             <div id="pdf-view-menu" popover role="group" aria-label="Score view">
                 <button type="button" data-view="notation">Notation</button>
                 <button type="button" data-view="pdf">PDF</button>
@@ -162,13 +205,13 @@
             </div>
             <input type="file" id="score-import-input" accept=".musicxml,.xml,.mxl,.mid,.midi,.mscz,.mscx,.gp,.gp3,.gp4,.gp5,.gpx,.gtp,.ptb" multiple style="display:none;">
             <input type="file" id="library-backup-input" accept=".json,application/json" style="display:none;">
-            <input type="file" id="file-input" accept=".musicxml,.xml,.mxl,.mid,.midi,.mscz,.mscx,.gp,.gp3,.gp4,.gp5,.gpx,.gtp,.ptb,.pdf" style="display:none;">
+            <input type="file" id="file-input" accept=".musicxml,.xml,.mxl,.mid,.midi,.mscz,.mscx,.gp,.gp3,.gp4,.gp5,.gpx,.gtp,.ptb,.pdf,.png,.jpg,.jpeg,.webp" multiple style="display:none;">
         </div>
 
         <div class="menu-center">
             <div class="menu-group transport-group">
-                <button id="btn-play" disabled>▶ Play</button>
-                <button id="btn-reset" disabled>⏮ Reset</button>
+                <button id="btn-play" data-tool="play" title="Play" aria-label="Play" disabled></button>
+                <button id="btn-reset" data-tool="reset" title="Reset the current attempt" aria-label="Reset" disabled></button>
                 <button type="button" id="btn-fullscreen-mode" class="fullscreen-only" aria-controls="fullscreen-mode-popup" aria-expanded="false">
                     <span id="fullscreen-mode-label">Wait for Me</span> <span aria-hidden="true">▾</span>
                 </button>
@@ -177,24 +220,55 @@
             <div class="menu-separator" aria-hidden="true"></div>
 
             <div class="menu-group toolbar-popup-launchers">
-                <button id="btn-practice">🎹 Practice ▾</button>
-                <button id="btn-tempo" class="collapse-to-more">♪ Tempo ▾</button>
-                <button id="btn-looper" class="collapse-to-more">🔁 Loop <span class="loop-range"></span> ▾</button>
-                <button type="button" id="btn-keyboard-toggle" aria-controls="virtual-keyboard-container">Hide keys</button>
-                <button id="btn-more">⋯ More ▾</button>
+                <button id="btn-practice" data-tool="piano" title="Practice"><span>Practice</span> ▾</button>
+                <button id="btn-tempo" data-tool="tempo" title="Tempo" aria-label="Tempo"></button>
+                <button id="btn-looper" data-tool="loop" title="Loop" aria-label="Loop"><span class="loop-range"></span></button>
+                <button id="btn-audio" data-tool="sound" title="Audio / Routing" aria-label="Audio / Routing"></button>
+                <button id="btn-display" data-tool="display" title="Display" aria-label="Display"></button>
+                <button id="btn-transpose" data-tool="transpose" title="Transpose" aria-label="Transpose"></button>
+                <button id="btn-help" data-tool="help" title="Help &amp; Guide" aria-label="Help &amp; Guide"></button>
+                <button id="btn-more" data-tool="more" title="More" aria-label="More"></button>
             </div>
 
         </div>
 
         <div class="menu-right">
-            <button type="button" id="practice-status" class="score-display" aria-label="Practice status and results" aria-describedby="review-setup live-score" popovertarget="practice-review" hidden>
+            <button type="button" id="practice-status" data-tool="result" class="score-display" aria-label="Practice status and results" aria-describedby="review-setup live-score" popovertarget="practice-review" hidden>
                 <span><span id="session-mode"></span> · <strong id="live-score">—</strong></span>
                 <span id="session-detail"><span id="session-summary"></span><span id="session-loop" aria-hidden="true" hidden> ↻</span> ▾</span>
             </button>
-            <button id="btn-options"><span>⚙ Settings</span><span id="toolbar-midi" data-status="offline">MIDI offline</span></button>
+            <button id="btn-options" data-tool="gear" title="Settings" aria-label="Settings" aria-describedby="toolbar-midi"><span><span class="settings-text">Settings</span></span><span id="toolbar-midi" data-status="offline">MIDI offline</span></button>
             <button type="button" id="btn-fullscreen-keyboard" class="fullscreen-only" aria-label="Virtual keyboard" aria-controls="virtual-keyboard-container" aria-pressed="false">Keys</button>
         </div>
     </nav>
+
+    <header id="hand-preview-header" hidden>
+        <strong>Hand preview</strong>
+        <span class="hand-preview-legend"><span data-role="left">Left</span><span data-role="right">Right</span></span>
+        <span class="hand-preview-hint">Click a note to edit it or a name below to highlight its notes.</span>
+        <button type="button" id="hand-overrides-open" popovertarget="hand-overrides" hidden></button>
+        <button type="button" id="hand-preview-info" popovertarget="hand-preview-help" aria-label="How to edit hands">?</button>
+        <div id="hand-preview-help" popover>
+            <strong>Editing hands</strong>
+            <p>Select a name below to highlight its notes. Select a notehead to find its staff or voice. Tap again to cycle through overlapping voices or clear the highlight.</p>
+            <p>Choose <b>This note</b> or <b>This measure</b>, then change the highlighted hand below. A measure change affects only that voice. Tied notes follow their first attack.</p>
+            <p>Amber marks show overrides. Use <b>Overrides → Clear all</b> to remove them and keep your staff and voice choices.</p>
+            <p><b>Reset hands</b> restores the original staff assignments and clears all voice choices and overrides. Choose <b>Done</b> to apply the reset or <b>Cancel</b> to discard your edits.</p>
+        </div>
+        <section id="hand-overrides" popover aria-label="Hand overrides">
+            <div class="hand-overrides-title">
+                <strong>Hand overrides</strong>
+                <button type="button" id="hand-overrides-all">Clear all</button>
+                <button type="button" popovertarget="hand-overrides" popovertargetaction="hide" aria-label="Close overrides">×</button>
+            </div>
+            <div id="hand-overrides-list"></div>
+        </section>
+        <div class="hand-preview-zoom" role="group" aria-label="Notation zoom">
+            <button type="button" id="hand-zoom-out" aria-label="Zoom out">−</button>
+            <output id="hand-zoom-value"></output>
+            <button type="button" id="hand-zoom-in" aria-label="Zoom in">+</button>
+        </div>
+    </header>
 
     <section popover id="practice-review" aria-labelledby="review-title">
         <h2 id="review-title">Practice results</h2>
@@ -209,9 +283,9 @@
             <span id="review-loop-label">Loop to review</span>
             <div id="review-loop-options" class="review-loop-options"></div>
         </div>
-        <p id="review-hint">Pause to retry.</p>
+        <p id="review-hint"></p>
         <div class="review-actions">
-            <button type="button" id="retry-practice">Retry</button>
+            <button type="button" id="reset-practice">Reset score</button>
             <button type="button" id="review-history" aria-controls="practice-history">History</button>
             <button type="button" popovertarget="practice-review" popovertargetaction="hide">Close</button>
         </div>
@@ -248,42 +322,52 @@
                         <button type="button" id="btn-scores-save-copy" disabled hidden>Save a copy</button>
                         <details class="scores-tools" name="scores-tools">
                             <summary>PDF</summary>
-                            <div class="scores-tools-list">
+                            <div class="scores-tools-list" id="pdf-menu">
                                 <div id="pdf-reading-controls" hidden>
-                                    <span id="pdf-target"></span>
-                                    <span id="pdf-menu-page"><label id="pdf-page-label">Page <select id="pdf-page"></select></label></span>
-                                    <label>Space above staff <select id="pdf-scroll-space">
-                                        <option value="compact">Compact</option>
-                                        <option value="standard" selected>Standard</option>
-                                        <option value="extra">Extra</option>
-                                    </select></label>
+                                    <div class="pdf-placement-actions">
+                                        <button type="button" id="pdf-start-marking">Mark measures</button>
+                                        <button type="button" id="pdf-start-order">Map repeats and endings</button>
+                                    </div>
                                     <label id="pdf-position" hidden>Score visit <select id="pdf-visit"></select></label>
-                                    <button type="button" id="pdf-start-marking">Mark measures</button>
-                                    <button type="button" id="pdf-start-order">Map repeats and endings</button>
                                 </div>
-                                <button type="button" id="pdf-attach" disabled>Attach PDF</button>
-                                <button type="button" id="pdf-create-score" hidden>Create practice score from PDF…</button>
-                                <input type="file" id="pdf-score-file" accept=".pdf,application/pdf" hidden>
                                 <fieldset id="pdf-marker-controls" hidden>
                                     <legend>Practice markers</legend>
-                                    <label><input id="pdf-show-boxes" type="checkbox"> Measure box and beat line</label>
-                                    <button id="pdf-clear-boxes" type="button">Clear boxes…</button>
-                                    <label><input id="pdf-show-notes" type="checkbox"> Precise note cursor</label>
-                                    <button id="pdf-resume-positions" type="button" aria-haspopup="dialog">Set up note cursor…</button>
+                                    <button id="pdf-resume-positions" type="button" aria-haspopup="dialog" aria-controls="pdf-cursor-setup">Add note positions…</button>
+                                    <label><input id="pdf-show-boxes" type="checkbox"> Measure box</label>
+                                    <label title="Shows grades above the music. Pause to review mistakes. Dashed marks are approximate."><input id="pdf-show-beats" type="checkbox" aria-description="Shows grades above the music. Pause to review mistakes. Dashed marks are approximate." checked> Beat markers &amp; feedback</label>
+                                    <label title="Follows matched notes and rests. A dashed line estimates the position during a rest."><input id="pdf-show-notes" type="checkbox" aria-description="Follows matched notes and rests. A dashed line estimates the position during a rest."> Precise note cursor</label>
+                                    <label id="pdf-display-controls">Space above staff
+                                        <select id="pdf-scroll-space">
+                                            <option value="compact">Compact</option>
+                                            <option value="standard" selected>Standard</option>
+                                            <option value="extra">Extra</option>
+                                        </select>
+                                    </label>
+                                    <div id="pdf-clear-controls" class="pdf-placement-actions">
+                                        <button id="pdf-clear-boxes" type="button" title="Keep saved note positions and repeat mappings">Clear measure boxes…</button>
+                                        <button id="pdf-clear-notes" type="button" title="Keep measure boxes and repeat mappings">Clear note positions…</button>
+                                        <button id="pdf-forget" type="button" title="Clear measure boxes, note positions and repeat mappings for this score and PDF">Reset all PDF markings…</button>
+                                    </div>
                                 </fieldset>
-                                <button type="button" id="pdf-forget" hidden>Forget markings…</button>
+                                <button type="button" id="pdf-attach" disabled>Attach PDF or images…</button>
+                                <div class="pdf-placement-actions">
+                                    <button type="button" id="pdf-cleanup" aria-haspopup="dialog">Clean up scanned PDF…</button>
+                                    <input type="file" id="pdf-cleanup-file" accept=".pdf,application/pdf" hidden>
+                                    <button type="button" id="pdf-create-score" title="Audiveris can miss measures and misread notes. Check each passage before grading." hidden>Create practice score (experimental)…</button>
+                                    <input type="file" id="pdf-score-file" accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp" multiple hidden>
+                                </div>
                             </div>
                         </details>
                         <details class="scores-tools" name="scores-tools">
-                            <summary id="scores-library-tools">Library tools</summary>
+                            <summary id="scores-library-tools">Library backup &amp; restore</summary>
                             <div class="scores-tools-list">
                                 <button type="button" id="btn-scores-export-library">Backup Library</button>
                                 <button type="button" id="btn-scores-import-library">Import Library (Merge)</button>
-                                <small class="practice-backup-note">Library backups include saved loops and personal practice history. Folder exports include only that folder’s saved loops, without history.</small>
+                                <small class="practice-backup-note">Library and folder backups include saved loops, hand assignments and overrides for the scores they contain. Only full backups include practice history.</small>
                             </div>
                         </details>
                     </div>
-                    <input type="file" id="pdf-file" accept=".pdf,application/pdf" hidden>
+                    <input type="file" id="pdf-file" accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp" multiple hidden>
                     <span id="pdf-attach-status" role="status" hidden></span>
                 </div>
 
@@ -302,72 +386,33 @@
     </div>
 
 
-    <div id="help-overlay" class="popup-surface hidden">
+    <div id="help-overlay" class="popup-surface hidden" role="region" aria-labelledby="help-heading">
         <div class="info-panel info-panel-help">
             <div class="info-panel-header">
                 <div>
-                    <div class="info-panel-kicker">Piano Trainer</div>
-                    <h2>Welcome / Quick Start</h2>
+                    <div class="info-panel-kicker">Piano Trainer Studio</div>
+                    <h2 id="help-heading">Quick start</h2>
                 </div>
                 <button type="button" id="btn-help-close" class="info-panel-close" aria-label="Close help">✕</button>
             </div>
-
             <div class="info-panel-body">
-                <section class="info-panel-section">
-                    <p>Piano Trainer Studio is a free browser-based MIDI piano practice and sight-reading trainer. Connect a MIDI keyboard, open a score, and get real-time note feedback as you play.</p>
-                    <p><strong>Scores:</strong> MusicXML (including MXL) is recommended. You can also import MIDI files. To read from your own sheet music, open the matching score and choose <strong>Scores &rarr; PDF &rarr; Attach PDF</strong>. View the PDF on its own or beside the notation. The loaded score provides the notes and timing for feedback.</p>
-                    <p>Playing guitar or another fretted instrument? Try <a href="https://ztbishop.github.io/guitar-trainer-studio/" target="_blank" rel="noopener noreferrer">Guitar Trainer Studio</a> for notation and tablature.</p>
-                    <p><strong>Advanced setup (LEDs, iPad, hardware):</strong> <a href="README.html" target="_blank" rel="noopener noreferrer">Full Setup Guide / README</a></p>
-                </section>
-
-                <section class="info-panel-section">
-                    <h3>Practice Modes</h3>
-                    <ul>
-                        <li><strong>Realtime</strong> — Play continuously at the set tempo.</li>
-                        <li><strong>Wait for Me</strong> — Waits for correct notes before continuing.</li>
-                        <li><strong>Follow Me</strong> — Play one hand while the app follows with the other.</li>
-                    </ul>
-                    <p><strong>Tip:</strong> Start with <em>Wait for Me</em> to learn notes, then try <em>Follow Me</em> to practice with timing.</p>
-                </section>
-
-                <section class="info-panel-section">
-                    <h3>Quick Start</h3>
-                    <ul>
-                        <li>Open a score from the Scores menu, or add your own files to the library. Current score shows whether it is saved.</li>
-                        <li>Save to Library stores new or changed content. If it is already saved, Save a copy creates another entry without replacing the original.</li>
-                        <li>Add File(s) uses the selected folder, skips identical saved content, and reports any failures. Backup imports show a preview, preserve intentional copies, and keep uncertain matches separate unless you choose an existing entry.</li>
-                        <li>You can also import MuseScore (3.x) and Guitar Pro (5.x) files. Converted scores may lose notation details.</li>
-                        <li>Connect your MIDI keyboard in Settings.</li>
-                        <li>On iPad / iPhone, use <a href="https://midiweb.cc" target="_blank" rel="noopener noreferrer">midiweb.cc</a> for MIDI input support.</li>
-                        <li>LED output is optional. See the setup guide for hardware and setup details.</li>
-                        <li>Demo Scores is a permanent folder at the bottom of Scores. Save a demo to your library to make your own copy.</li>
-                        <li>Browse free starter songs at <a href="https://musetrainer.github.io/library/" target="_blank" rel="noopener noreferrer">musetrainer.github.io/library</a>.</li>
-                    </ul>
-                </section>
-
-                <section class="info-panel-section">
-                    <h3>Library &amp; Backups</h3>
-                    <ul>
-                        <li id="help-library-storage">Your score library is stored in your browser. Back it up if it matters to you. If storage is unavailable, Open File and demos still work; preference changes are session-only. Restore browser storage access and retry or reload. Do not clear site data.</li>
-                        <li>Search title or filename within the selected folder. Song menus download saved MusicXML/MXL; folder menus export a JSON backup.</li>
-                        <li><strong>Scores → Library tools → Backup Library</strong> includes saved loops and the last 50 practice attempts. Folder exports include their saved loops without personal history. Import Library (Merge) keeps local loops and merges distinct attempts.</li>
-                        <li>Display offers Light, Soft Light and Dark appearance. Settings shows your version and a link to download releases.</li>
-                        <li>Use <strong>Settings → Backup All Settings</strong> to save trainer preferences, connections, and LED calibration.</li>
-                    </ul>
-                </section>
-
-                <section class="info-panel-section">
-                    <h3>Important Note</h3>
-                    <p>Some browsers, especially on mobile or low-storage devices, may clear local site data over time. Back up your library and LED calibration if the data matters to you.</p>
-                </section>
+                <div id="quick-start-steps" aria-live="polite">Loading the steps…</div>
+                <p id="help-library-storage" class="setting-note"></p>
+                <nav class="help-links" aria-label="More help">
+                    <a href="README.html#practice-modes" target="_blank" rel="noopener">Practice modes</a>
+                    <a href="README.html#library-and-backups" target="_blank" rel="noopener">Library and backups</a>
+                    <a href="README.html#if-you-only-have-a-piano-pdf" target="_blank" rel="noopener">Practice from a PDF</a>
+                    <a href="README.html#connect-your-tablet" target="_blank" rel="noopener">Connect your tablet</a>
+                    <a id="help-wifi-code" href="connection-info" target="_blank" rel="noopener" hidden>Show Wi-Fi QR codes ↗</a>
+                </nav>
             </div>
-
             <div class="info-panel-footer">
+                <a href="README.html" target="_blank" rel="noopener">Player guide ↗</a>
+                <a href="docs/LED-Setup.html" target="_blank" rel="noopener">LED setup ↗</a>
                 <button type="button" id="btn-help-got-it">Close</button>
             </div>
         </div>
     </div>
-
     <div id="options-overlay" class="popup-surface hidden">
         <div class="options-grid">
             <fieldset id="fs-midi-setup">
@@ -419,11 +464,12 @@
                         </label>
                     </div>
                 </div>
-                <div id="midi-permission-help" class="setting-note permission-note hidden"></div>
+                <div id="midi-permission-help" class="setting-note permission-note hidden" role="status"></div>
             </fieldset>
 
-            <fieldset id="fs-led-setup">
-                <legend>LED Setup</legend>
+            <details id="settings-led" class="menu-section">
+                <summary>LED Setup <span id="led-setup-summary" class="menu-value">None</span></summary>
+                <fieldset id="fs-led-setup" aria-label="LED Setup">
 
                 <div class="connection-stack led-setup-connection-stack">
                     <div class="connection-row connection-main-row">
@@ -476,8 +522,8 @@
                                 </select>
                             </label>
                         </div>
-                        <div id="wled-transport-hint" class="setting-note hidden">DDP may require a local sender in browser mode.</div>
-                        <div id="wled-transport-runtime" class="setting-note">Active: HTTP JSON</div>
+                        <div id="wled-transport-hint" class="setting-note hidden"></div>
+                        <div id="wled-transport-runtime" class="setting-note" role="status">Active: HTTP JSON</div>
                         <div id="wled-helper-status" class="setting-note hidden">Helper: Not detected.</div>
                         
                         <div class="connection-inline-controls">
@@ -533,41 +579,58 @@
                     <button type="button" id="btn-led-calibration-toggle">Start LED Calibration</button>
                     <div class="setting-note">Opens a small live calibration bar so you can still see the keyboard and LEDs.</div>
                 </div>
-            </fieldset>
+                </fieldset>
+            </details>
+
+            <details id="connection-check" class="menu-section">
+                <summary>Connection check</summary>
+                <dl>
+                    <dt>MIDI In</dt><dd id="connection-in"></dd>
+                    <dt>Last note</dt><dd id="connection-note"></dd>
+                    <dt>MIDI Out</dt><dd id="connection-out"></dd>
+                    <dt>App Audio</dt><dd id="connection-audio"></dd>
+                    <dt>LED Lights</dt><dd id="connection-led"></dd>
+                    <dt>Storage</dt><dd id="connection-storage"></dd>
+                </dl>
+            </details>
+
+            <details id="settings-backup" class="menu-section">
+                <summary>Settings backup &amp; restore</summary>
+                <div class="settings-reset-wrap">
+                    <div class="settings-action-row">
+                        <button type="button" id="btn-backup-settings" class="settings-action-button">Backup All Settings</button>
+                        <button type="button" id="btn-import-settings" class="settings-action-button">Import Settings</button>
+                    </div>
+                    <input type="file" id="input-settings-import" accept=".json,application/json" class="hidden">
+                    <div class="setting-note settings-reset-note">Includes preferences, device connections and LED calibration. Back up scores, loops and practice history under Scores → Library backup &amp; restore.</div>
+                </div>
+            </details>
 
             <fieldset id="fs-about-updates">
                 <legend>About</legend>
                 <div class="about-update-stack">
                     <div class="update-check-row">
-                        <a id="app-releases-link" href="https://github.com/ztbishop/piano-trainer-studio/releases/latest" target="_blank" rel="noopener noreferrer">Download latest release</a>
                         <div class="update-check-meta">
-                            <div id="app-version-display" class="setting-note">Version: --</div>
-
+                            <a id="app-releases-link" href="https://github.com/ztbishop/piano-trainer-studio/releases/latest" target="_blank" rel="noopener noreferrer">Download latest release</a>
+                            <a class="setting-note" href="README.html#project-and-credits" target="_blank" rel="noopener noreferrer">Source &amp; licenses ↗</a>
                         </div>
-                        <a class="settings-doc-link" href="README.html" target="_blank" rel="noopener noreferrer">📘 Full Setup Guide</a>
+                        <div id="app-version-display" class="setting-note">Version: --</div>
+                        <a class="settings-doc-link" href="README.html" target="_blank" rel="noopener noreferrer">Player guide ↗</a>
+                        <a class="settings-doc-link" href="docs/LED-Setup.html" target="_blank" rel="noopener noreferrer">LED setup ↗</a>
                     </div>
                 </div>
             </fieldset>
 
-            <details id="settings-advanced"><summary>Advanced</summary>
-            <fieldset id="fs-display-debug" class="hidden">
-                <legend>Debug</legend>
-                <label><input type="checkbox" id="check-debug"> Debug Note Feedback</label>
-                <label id="row-wled-ddp-debug"><input type="checkbox" id="check-wled-ddp-debug"> DDP Debug Logging</label>
-            </fieldset>
+            <details id="settings-advanced" class="menu-section">
+                <summary>Advanced</summary>
+                <fieldset id="fs-display-debug" class="hidden">
+                    <legend>Debug</legend>
+                    <label><input type="checkbox" id="check-debug"> Debug Note Feedback</label>
+                    <label id="row-wled-ddp-debug"><input type="checkbox" id="check-wled-ddp-debug"> DDP Debug Logging</label>
+                </fieldset>
+                <button type="button" id="btn-reset-preferences" class="settings-action-button settings-reset-button">Reset All Settings</button>
             </details>
         </div>
-
-
-            <div class="settings-reset-wrap">
-                <div class="settings-action-row">
-                    <button type="button" id="btn-backup-settings" class="settings-action-button">Backup All Settings</button>
-                    <button type="button" id="btn-import-settings" class="settings-action-button">Import Settings</button>
-                    <button type="button" id="btn-reset-preferences" class="settings-action-button settings-reset-button">Reset All Settings</button>
-                </div>
-                <input type="file" id="input-settings-import" accept=".json,application/json" class="hidden">
-                <div class="setting-note settings-reset-note">Backup includes saved Settings, Trainer preferences, Connections, WLED settings, and LED calibration. Score Library export stays separate.</div>
-            </div>
     </div>
 
     <div id="more-popup" class="toolbar-popup popup-surface hidden">
@@ -577,12 +640,12 @@
                 <button type="button" class="fullscreen-only" data-more-control="btn-scores">Scores</button>
                 <button type="button" class="fullscreen-only" data-more-control="btn-practice">Practice settings</button>
                 <button type="button" class="fullscreen-only" data-more-control="btn-options">Settings</button>
-                <button type="button" id="btn-more-tempo">♪ Tempo</button>
-                <button type="button" id="btn-more-loop">🔁 Loop <span class="loop-range"></span></button>
-                <button type="button" id="btn-more-audio">🎚 Audio / Routing</button>
-                <button type="button" id="btn-more-display">🖥 Display</button>
-                <button type="button" id="btn-more-transpose">↕ Transpose</button>
-                <button type="button" id="btn-more-help">ℹ Help &amp; Guide</button>
+                <button type="button" id="btn-more-tempo" data-tool="tempo">Tempo</button>
+                <button type="button" id="btn-more-loop" data-tool="loop">Loop <span class="loop-range"></span></button>
+                <button type="button" id="btn-more-audio" data-tool="sound">Audio / Routing</button>
+                <button type="button" id="btn-more-display" data-tool="display">Display</button>
+                <button type="button" id="btn-more-transpose" data-tool="transpose">Transpose</button>
+                <button type="button" id="btn-more-help" data-tool="help">Help &amp; Guide</button>
             </div>
         </fieldset>
     </div>
@@ -590,20 +653,10 @@
     <div id="audio-popup" class="toolbar-popup popup-surface hidden">
         <fieldset id="fs-audio-popup">
             <legend>🎚 Audio / Routing</legend>
-                <div class="practice-row practice-playback-timing-row">
-                    <div class="practice-row-label">Playback sound</div>
-                    <div class="practice-options-stack">
-                        <label class="inline-row-flex"><input type="checkbox" id="check-expressive-playback" aria-describedby="expressive-playback-note"> Expressive score playback</label>
-                        <div class="practice-inline-note" id="expressive-playback-note">Play staccato, accents, written dynamic levels, crescendos, and diminuendos through App Audio and MIDI Out. Pedal markings are not included.</div>
-                        <label class="inline-row-flex"><input type="checkbox" id="check-low-latency-playback"> Use simple synth playback (experimental)</label>
-                        <div class="practice-inline-note">Uses a lighter synth sound instead of the sampled piano. May feel snappier, but sounds less realistic.</div>
-                    </div>
-                </div>
-
             <div class="routing-grid">
                 <section class="routing-card">
                     <div class="routing-card-title">App Audio</div>
-                    <div class="routing-card-subtitle">Send enabled playback and live input through browser audio.</div>
+                    <div class="routing-card-subtitle">Play through this browser.</div>
 
                     <div class="practice-row value-row routing-volume-row">
                         <label for="slider-piano-vol" class="practice-row-label inline-label">Volume</label>
@@ -613,36 +666,39 @@
                         </div>
                     </div>
 
-                    <div class="routing-source-groups">
-                        <div class="routing-source-group">
-                            <div class="routing-source-group-label">Score Playback</div>
-                            <div class="routing-source-grid routing-source-grid-score">
-                                <label class="routing-readonly-note">Uses Practice hand selections.</label>
-                                <label><input type="checkbox" id="enable-hand-staves" checked> Assigned hands</label>
-                                <label><input type="checkbox" id="enable-other"> Accompaniment</label>
+                    <details class="menu-section routing-options">
+                        <summary aria-label="App Audio routing">Routing</summary>
+                        <div class="routing-source-groups">
+                            <div class="routing-source-group">
+                                <div class="routing-source-group-label">Score Playback</div>
+                                <div class="routing-source-grid routing-source-grid-score">
+                                    <label class="routing-readonly-note">Uses Practice hand selections.</label>
+                                    <label><input type="checkbox" id="enable-hand-staves" checked> Assigned hands</label>
+                                    <label><input type="checkbox" id="enable-other"> Accompaniment</label>
+                                </div>
                             </div>
-                        </div>
-                        <div class="routing-source-group">
-                            <div class="routing-source-group-label">Live Input Monitoring</div>
-                            <div class="routing-source-grid routing-source-grid-live">
-                                <label><input type="checkbox" id="enable-instrument"> MIDI In</label>
-                                <label><input type="checkbox" id="enable-virtual-keyboard" checked> Virtual Keyboard</label>
-                            </div>
-                            <div id="routing-midiin-boost-row" class="practice-row value-row routing-volume-row routing-live-boost-row hidden">
-                                <label for="slider-midiin-boost" class="practice-row-label inline-label">MIDI In Boost</label>
-                                <input type="range" id="slider-midiin-boost" min="50" max="200" value="100">
-                                <div class="routing-value-group">
-                                    <input type="number" id="val-midiin-boost" value="100" min="50" max="200" class="num-input">
+                            <div class="routing-source-group">
+                                <div class="routing-source-group-label">Live Input Monitoring</div>
+                                <div class="routing-source-grid routing-source-grid-live">
+                                    <label><input type="checkbox" id="enable-instrument"> MIDI In</label>
+                                    <label><input type="checkbox" id="enable-virtual-keyboard" checked> Virtual Keyboard</label>
+                                </div>
+                                <div id="routing-midiin-boost-row" class="practice-row value-row routing-volume-row routing-live-boost-row hidden">
+                                    <label for="slider-midiin-boost" class="practice-row-label inline-label">MIDI In Boost</label>
+                                    <input type="range" id="slider-midiin-boost" min="50" max="200" value="100">
+                                    <div class="routing-value-group">
+                                        <input type="number" id="val-midiin-boost" value="100" min="50" max="200" class="num-input">
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
+                    </details>
                 </section>
 
                 <section class="routing-card" id="trainer-midiout-card">
                     <div class="routing-card-title">MIDI Out</div>
                     <div class="routing-card-subtitle" id="trainer-midi-out-summary">No MIDI device selected.</div>
-                    <div class="routing-card-subtitle routing-card-subtitle-secondary" id="trainer-midi-out-summary-hint">Select a device in Settings.</div>
+                    <div class="routing-card-subtitle routing-card-subtitle-secondary" id="trainer-midi-out-summary-hint">Choose a device in Settings → MIDI Setup.</div>
 
                     <div class="practice-row value-row routing-volume-row">
                         <label for="slider-midiout-vol" class="practice-row-label inline-label">Volume</label>
@@ -652,67 +708,111 @@
                         </div>
                     </div>
 
-                    <div class="routing-source-groups">
-                        <div class="routing-source-group">
-                            <div class="routing-source-group-label">Score Playback</div>
-                            <div class="routing-source-grid routing-source-grid-score">
-                                <label class="routing-readonly-note">Uses Practice hand selections.</label>
-                                <label><input type="checkbox" id="enable-midiout-hand-staves"> Assigned hands</label>
-                                <label><input type="checkbox" id="enable-midiout-other"> Accompaniment</label>
+                    <details class="menu-section routing-options">
+                        <summary aria-label="MIDI Out routing">Routing</summary>
+                        <div class="routing-source-groups">
+                            <div class="routing-source-group">
+                                <div class="routing-source-group-label">Score Playback</div>
+                                <div class="routing-source-grid routing-source-grid-score">
+                                    <label class="routing-readonly-note">Uses Practice hand selections.</label>
+                                    <label><input type="checkbox" id="enable-midiout-hand-staves"> Assigned hands</label>
+                                    <label><input type="checkbox" id="enable-midiout-other"> Accompaniment</label>
+                                </div>
+                            </div>
+                            <div class="routing-source-group">
+                                <div class="routing-source-group-label">Live Input Monitoring</div>
+                                <div class="routing-source-grid routing-source-grid-live">
+                                    <label><input type="checkbox" id="enable-midiout-instrument"> MIDI In</label>
+                                    <label><input type="checkbox" id="enable-midiout-virtual-keyboard"> Virtual Keyboard</label>
+                                </div>
                             </div>
                         </div>
-                        <div class="routing-source-group">
-                            <div class="routing-source-group-label">Live Input Monitoring</div>
-                            <div class="routing-source-grid routing-source-grid-live">
-                                <label><input type="checkbox" id="enable-midiout-instrument"> MIDI In</label>
-                                <label><input type="checkbox" id="enable-midiout-virtual-keyboard"> Virtual Keyboard</label>
-                            </div>
-                        </div>
-                    </div>
+                    </details>
                 </section>
             </div>
+            <details id="playback-sound" class="menu-section">
+                <summary>Playback sound <span id="playback-sound-summary" class="menu-value"></span></summary>
+                <div class="practice-options-stack">
+                    <div class="piano-quality-row">
+                        <label for="piano-quality">Piano quality</label>
+                        <select id="piano-quality" aria-describedby="piano-quality-description piano-quality-status">
+                            <option value="standard">Standard · 1 layer</option>
+                            <option value="enhanced">Enhanced · 4 layers</option>
+                            <option value="studio">Studio · 8 layers</option>
+                            <option value="concert">Concert · 16 layers</option>
+                        </select>
+                        <div id="piano-quality-description" class="practice-inline-note" aria-live="polite" aria-atomic="true">
+                            <strong id="piano-quality-warning" hidden></strong>
+                            <span id="piano-quality-size"></span>
+                            <span id="piano-quality-note"></span>
+                        </div>
+                        <div class="piano-quality-actions">
+                            <button type="button" id="piano-quality-apply" aria-describedby="piano-quality-description" hidden>Apply</button>
+                            <button type="button" id="piano-quality-action" hidden>Retry piano sounds</button>
+                            <button type="button" id="piano-quality-reset" hidden>Reset to Standard</button>
+                            <span id="piano-quality-status" class="practice-inline-note" role="status" hidden></span>
+                        </div>
+                    </div>
+                    <label class="inline-row-flex"><input type="checkbox" id="check-expressive-playback" aria-describedby="expressive-playback-note"> Expressive score playback</label>
+                    <div class="practice-inline-note" id="expressive-playback-note">Follow written dynamics, accents, staccato, crescendos and diminuendos. Layered pianos also change tone as the music gets louder or softer.</div>
+                </div>
+            </details>
         </fieldset>
     </div>
 
     <div id="display-popup" class="toolbar-popup popup-surface hidden">
         <fieldset id="fs-display-popup">
-            <legend>🖥 Display</legend>
+            <legend>Display</legend>
             <label class="appearance-control">Appearance <select id="appearance"><option value="light">Light</option><option value="soft-light">Soft Light</option><option value="dark">Dark</option></select></label>
-            <label class="appearance-control notation-layout-control">Notation layout
-                <select id="notation-layout">
-                    <option value="auto-fit">Auto-fit</option>
-                    <option value="score-breaks">Book mode (use score line breaks)</option>
-                    <option value="single-line">Single line</option>
-                </select>
-            </label>
-            <label class="appearance-control">Note spacing
-                <select id="note-spacing">
-                    <option value="compact">Compact</option>
-                    <option value="standard" selected>Standard</option>
-                    <option value="spacious">Spacious</option>
-                </select>
-            </label>
-            <div class="display-popup-grid">
-                <div class="practice-row value-row display-zoom-row">
-                    <label for="slider-zoom" class="practice-row-label inline-label display-zoom-label">Zoom</label>
-                    <input type="range" id="slider-zoom" min="50" max="150" value="100">
-                    <div class="value-suffix-group display-zoom-value">
-                        <input type="number" id="val-zoom" value="100" min="50" max="150" class="num-input"><span></span>
-                    </div>
-                </div>
-
-                <div class="practice-row display-toggle-row">
-                    <label><input type="checkbox" id="check-autoscroll" checked> Auto Scroll</label>
-                    <label><input type="checkbox" id="check-keyboard" checked> Virtual Keyboard</label>
-                    <label id="keyboard-size-row">Key size
-                        <select id="keyboard-size">
-                            <option value="fit">Fit all keys</option>
-                            <option value="large">Large keys</option>
-                        </select>
-                    </label>
-                    <label><input type="checkbox" id="check-fullscreen-on-play"> Full Screen on Play</label>
+            <div class="practice-row value-row display-zoom-row">
+                <label for="slider-zoom" class="practice-row-label inline-label display-zoom-label">Zoom</label>
+                <input type="range" id="slider-zoom" min="50" max="150" value="100">
+                <div class="value-suffix-group display-zoom-value">
+                    <input type="number" id="val-zoom" value="100" min="50" max="150" class="num-input"><span></span>
                 </div>
             </div>
+            <label id="keyboard-size-row" class="appearance-control">Key size
+                <select id="keyboard-size">
+                    <option value="fit">Fit all keys</option>
+                    <option value="large">Large keys</option>
+                </select>
+            </label>
+            <div class="display-options">
+                <label><input type="checkbox" id="check-autoscroll" checked> Auto-scroll during playback</label>
+                <label title="Shade the current measure in digital notation. PDF markers are separate."><input type="checkbox" id="check-measure-highlight"> Highlight current measure</label>
+                <label><input type="checkbox" id="check-keyboard" checked> Virtual Keyboard</label>
+                <label><input type="checkbox" id="check-fullscreen-on-play"> Full Screen on Play</label>
+                <label><input type="checkbox" id="check-hide-toolbar"> Hide toolbar during playback</label>
+            </div>
+            <details id="visible-instruments" class="menu-section" hidden>
+                <summary>Visible tracks <span class="menu-value" id="track-view-summary"></span></summary>
+                <fieldset aria-label="Visible tracks">
+                    <label><input type="radio" name="view-mode" id="view-practice-only" value="practice-only" checked> Practice tracks only</label>
+                    <label><input type="radio" name="view-mode" id="view-all-tracks" value="all-tracks"> All tracks</label>
+                    <label><input type="radio" name="view-mode" id="view-custom-tracks" value="custom" aria-controls="custom-track-selection"> Custom</label>
+                </fieldset>
+                <div id="custom-track-selection" hidden>
+                    <p id="instrument-visibility-hint">Practice tracks stay visible. Show or hide other tracks without changing grading or audio. Choices are saved for this song.</p>
+                    <div id="instrument-choices" role="group" aria-label="Custom visible tracks"></div>
+                </div>
+            </details>
+            <details id="display-layout" class="menu-section">
+                <summary>Layout &amp; spacing <span class="menu-value" id="display-layout-summary"></span></summary>
+                <label class="appearance-control notation-layout-control">Notation layout
+                    <select id="notation-layout">
+                        <option value="auto-fit">Auto-fit</option>
+                        <option value="score-breaks" data-short="Book mode">Book mode (use score line breaks)</option>
+                        <option value="single-line">Single line</option>
+                    </select>
+                </label>
+                <label class="appearance-control">Note spacing
+                    <select id="note-spacing">
+                        <option value="compact">Compact</option>
+                        <option value="standard" selected>Standard</option>
+                        <option value="spacious">Spacious</option>
+                    </select>
+                </label>
+            </details>
         </fieldset>
     </div>
 
@@ -753,7 +853,7 @@
                 <div id="transpose-status" class="transpose-status">Load a MusicXML-based score to enable transpose.</div>
 
                 <div class="transpose-actions">
-                    <button type="button" id="btn-transpose-reset">Reset</button>
+                    <button type="button" id="btn-transpose-reset">Reset transposition</button>
                     <button type="button" id="btn-transpose-apply">Apply</button>
                 </div>
             </div>
@@ -781,27 +881,37 @@
 
                 <div class="tempo-row metro-row">
                     <label class="metro-enable"><input type="checkbox" id="check-metronome"> Metronome</label>
-                    <label for="slider-metro-vol" id="tempo-metro-volume-label" class="tempo-label metro-volume-label">Volume</label>
+                    <label for="slider-metro-vol" id="tempo-metro-volume-label" class="tempo-label metro-volume-label" title="Controls both the metronome and count-in">Click volume</label>
                     <input type="range" id="slider-metro-vol" min="0" max="100" value="25">
                     <div class="value-suffix-group">
                         <input type="number" id="val-metro-vol" value="25" min="0" max="100" class="num-input"><span></span>
                     </div>
                 </div>
 
-                <div class="tempo-row tempo-midiout-metronome-row">
-                    <div class="tempo-row-spacer" aria-hidden="true"></div>
-                    <label class="tempo-midiout-metronome-toggle"><input type="checkbox" id="check-metronome-midiout"> MIDI Out click (Ch 10)</label>
-                    <div id="tempo-midiout-metronome-hint" class="tempo-inline-note">Uses GM percussion on the selected MIDI Out device.</div>
-                </div>
+                <details class="menu-section" id="metronome-options">
+                    <summary>Metronome options</summary>
+                    <div class="tempo-row tempo-accented-downbeat-row">
+                        <div class="tempo-row-spacer" aria-hidden="true"></div>
+                        <label class="tempo-accented-downbeat-toggle"><input type="checkbox" id="check-accented-downbeat" checked> Accented Downbeat</label>
+                    </div>
 
-                <div class="tempo-row tempo-accented-downbeat-row">
-                    <div class="tempo-row-spacer" aria-hidden="true"></div>
-                    <label class="tempo-accented-downbeat-toggle"><input type="checkbox" id="check-accented-downbeat" checked> Accented Downbeat</label>
-                </div>
+                    <div class="tempo-row tempo-visual-pulse-row">
+                        <div class="tempo-row-spacer" aria-hidden="true"></div>
+                        <label class="tempo-visual-pulse-toggle"><input type="checkbox" id="check-visual-pulse" checked> Visual Pulse</label>
+                    </div>
 
-                <div class="tempo-row tempo-visual-pulse-row">
-                    <div class="tempo-row-spacer" aria-hidden="true"></div>
-                    <label class="tempo-visual-pulse-toggle"><input type="checkbox" id="check-visual-pulse" checked> Visual Pulse</label>
+                    <div class="tempo-row tempo-midiout-metronome-row">
+                        <div class="tempo-row-spacer" aria-hidden="true"></div>
+                        <label class="tempo-midiout-metronome-toggle"><input type="checkbox" id="check-metronome-midiout"> MIDI Out click (Ch 10)</label>
+                        <div id="tempo-midiout-metronome-hint" class="tempo-inline-note">Uses GM percussion on the selected MIDI Out device.</div>
+                    </div>
+                </details>
+
+                <div class="tempo-divider"></div>
+                <div class="tempo-count-in" role="group" aria-labelledby="count-in-label">
+                    <span class="tempo-label" id="count-in-label">Count-in</span>
+                    <label><input type="checkbox" id="check-play-countin" checked> Play</label>
+                    <label><input type="checkbox" id="check-resume-countin" checked> Resume</label>
                 </div>
             </div>
         </fieldset>
@@ -811,32 +921,33 @@
         <fieldset id="fs-practice-popup">
             <legend>🎹 Practice</legend>
             <p id="practice-summary" aria-live="polite"></p>
+            <div id="cross-staff-notice" hidden>
+                <span id="cross-staff-message">Some voices cross staves. Staff mode may show the wrong hand color.</span>
+                <button type="button" id="use-suggested-voices">Use suggested voices</button>
+            </div>
 
             <div class="practice-rows">
                 <div class="practice-mode-group" role="radiogroup" aria-label="Practice mode">
                     <label class="practice-mode-option">
                         <input type="radio" name="practice-mode" id="mode-realtime" value="realtime">
-                        <span class="practice-mode-title">Realtime</span>
-                        <span class="practice-mode-desc">Play continuously at the set tempo.</span>
+                        <span class="practice-mode-title">Realtime<span class="practice-mode-desc">Follow the tempo</span></span>
                     </label>
 
                     <label class="practice-mode-option">
                         <input type="radio" name="practice-mode" id="mode-wait" value="wait">
-                        <span class="practice-mode-title">Wait for Me</span>
-                        <span class="practice-mode-desc">Waits for correct notes before continuing.</span>
+                        <span class="practice-mode-title">Wait for Me<span class="practice-mode-desc">Advance on correct notes</span></span>
                     </label>
 
                     <label class="practice-mode-option">
                         <input type="radio" name="practice-mode" id="mode-follow" value="follow">
-                        <span class="practice-mode-title">Follow Me</span>
-                        <span class="practice-mode-desc">Play one hand while the app follows with the other.</span>
+                        <span class="practice-mode-title">Follow Me<span class="practice-mode-desc">Lead with one hand</span></span>
                     </label>
                 </div>
 
                 <div class="practice-divider"></div>
 
                 <div class="practice-row practice-hands-row">
-                    <div class="practice-row-label">Practice hands</div>
+                    <div class="practice-row-label">You play</div>
                     <div class="inline-checkboxes compact-checkboxes">
                         <label><input type="checkbox" id="practice-lh" checked> Left ✋</label>
                         <label><input type="checkbox" id="practice-rh" checked> Right 🤚</label>
@@ -844,7 +955,7 @@
                 </div>
 
                 <div class="practice-row practice-playback-row">
-                    <div class="practice-row-label">Hands playback</div>
+                    <div class="practice-row-label">App plays</div>
                     <div class="inline-checkboxes compact-checkboxes">
                         <label><input type="checkbox" id="enable-staff-lh" checked> Left ✋</label>
                         <label><input type="checkbox" id="enable-staff-rh" checked> Right 🤚</label>
@@ -852,27 +963,18 @@
                 </div>
 
                 <div class="practice-row practice-mode-status-row" id="practice-wait-note-row">
-                    <div class="practice-row-label"></div>
-                    <div class="practice-inline-note" id="practice-wait-note">Audio playback is unavailable in Wait mode.</div>
+                    <div class="practice-row-label">App plays</div>
+                    <div class="practice-inline-note" id="practice-wait-note">Score playback off</div>
                 </div>
 
-                <div class="practice-divider"></div>
-
-                <div class="practice-section-title">Visual Feedback</div>
-
-                <div class="practice-feedback-list">
-                    <label class="inline-row-flex"><input type="checkbox" id="check-feedback" checked> Highlight correct / incorrect notes (on staff)</label>
-                    <label class="inline-row-flex"><input type="checkbox" id="check-correct-highlight"> Highlight correct-note feedback (keyboard)</label>
-                    <label class="inline-row-flex"><input type="checkbox" id="check-future-preview" checked> Highlight future notes (keyboard)</label>
-                </div>
-
-                <div class="practice-divider"></div>
-
-                <details class="practice-hand-assignment"><summary>Hand assignment</summary>
+                <details class="practice-hand-assignment menu-section"><summary>Hand assignment <span class="menu-value" id="practice-assignment-summary"></span></summary>
                     <div class="assignment-body">
-                    <label class="assignment-mode-label">Assign by
+                    <div class="assignment-mode-label">
+                        <label for="assignment-mode">Assign by</label>
                         <select id="assignment-mode" disabled><option value="staff">Staff</option><option value="voice">Voice</option></select>
-                    </label>
+                        <button type="button" id="assignment-fill" class="assignment-link" hidden>Fill from staff</button>
+                        <button type="button" id="assignment-preview" class="assignment-link" aria-controls="hand-preview" title="Preview hand colors and edit assignments" hidden>Preview/Edit</button>
+                    </div>
                     <div class="practice-hand-staff-controls" id="assignment-compact">
                         <label class="practice-hand-staff-control">Left ✋
                             <select id="assign-lh"><option value="2">Staff 2</option></select>
@@ -884,12 +986,20 @@
                     <button type="button" id="assignment-advanced" class="assignment-link" aria-expanded="false" hidden>Edit all assignments</button>
                     <div id="assignment-details"></div>
                     <p id="assignment-notice" class="assignment-help" role="status" hidden></p>
-                    <label id="assignment-accompaniment" class="assignment-help" hidden><input type="checkbox" id="play-accompaniment" checked> Play accompaniment <span>(uses Accompaniment in More → Audio / Routing)</span></label>
+                    <label id="assignment-accompaniment" class="assignment-help" hidden><input type="checkbox" id="play-accompaniment" checked> Play accompaniment <span>(uses Accompaniment in Audio / Routing)</span></label>
                     <p id="assignment-output" class="assignment-help" hidden></p>
                     <p id="assignment-storage" class="assignment-help" role="status" hidden></p>
                     </div>
                 </details>
-                <details id="practice-history">
+                <details class="menu-section" id="practice-feedback">
+                    <summary>Visual feedback <span id="practice-feedback-summary" class="menu-value"></span></summary>
+                    <div class="practice-feedback-list">
+                        <label class="inline-row-flex"><input type="checkbox" id="check-feedback" checked> Correct and incorrect notes on the staff</label>
+                        <label class="inline-row-flex"><input type="checkbox" id="check-correct-highlight"> Correct notes on the keyboard</label>
+                        <label class="inline-row-flex"><input type="checkbox" id="check-future-preview" checked> Next notes on the keyboard</label>
+                    </div>
+                </details>
+                <details class="menu-section" id="practice-history">
                     <summary>Practice history</summary>
                     <p id="history-storage" role="status"></p>
                     <p id="history-empty">Finish a score or loop with MIDI input to see it here.</p>
@@ -954,6 +1064,7 @@
     <div id="score-stage">
         <div id="score-file-hint" role="status"></div>
         <div class="score-overlay-controls" aria-label="Score view controls">
+            <button type="button" id="btn-floating-pause" hidden title="Pause" aria-label="Pause"></button>
             <button type="button" id="btn-score-fullscreen" class="score-fullscreen-toggle" aria-label="Enter full screen" aria-pressed="false" title="Enter full screen" data-tooltip="Enter full screen">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path class="fullscreen-enter-icon" d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/>
@@ -968,10 +1079,10 @@
               <h2 id="score-empty-title">Start practicing</h2>
               <p class="score-empty-lead">Open a score or learn a melody with a demo.</p>
               <div class="welcome-actions">
-                <button type="button" id="welcome-open">Open score or PDF</button>
+                <button type="button" id="welcome-open" title="Open a score, PDF or image pages">Open File</button>
                 <button type="button" id="welcome-demo">Try a demo</button>
               </div>
-              <p class="score-empty-details">Drop a score here. MusicXML and MXL work best. MIDI and PDF are also supported.</p>
+              <p class="score-empty-details">Drop a score here. MusicXML and MXL work best. You can also open MIDI, PDF or images.</p>
               <p class="welcome-guitar">Play a stringed instrument or need multimedia sync? Try&nbsp;<a href="https://ztbishop.github.io/guitar-trainer-studio/" target="_blank" rel="noopener noreferrer">Guitar Trainer Studio</a>.</p>
               <section id="recent-scores" aria-labelledby="recent-title" hidden>
                 <h3 id="recent-title">Recently opened</h3>
@@ -993,13 +1104,41 @@
         <div id="pdf-divider" role="separator" aria-orientation="vertical" aria-label="Notation pane width"
              aria-controls="music-area pdf-view" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" aria-valuetext="50% notation" tabindex="0" hidden></div>
         <section id="pdf-view" aria-label="Companion PDF" hidden></section>
+        <button type="button" id="btn-show-keyboard" aria-controls="virtual-keyboard-container" hidden>Show keyboard</button>
     </div>
 
     <div id="trainer-bottom-stack">
+        <section id="hand-preview" aria-label="Hand assignment preview" hidden>
+            <div class="hand-preview-tools">
+                <label for="hand-preview-mode">Assign by</label>
+                <select id="hand-preview-mode">
+                    <option value="staff">Staff</option>
+                    <option value="voice">Voice</option>
+                </select>
+                <button type="button" id="hand-preview-fill" hidden>Fill from staff</button>
+                <button type="button" id="hand-preview-reset">Reset hands</button>
+                <div id="hand-preview-context" hidden>
+                    <span id="hand-preview-location"></span>
+                    <label for="hand-preview-scope">Apply to</label>
+                    <select id="hand-preview-scope">
+                        <option value="entire">Entire voice</option>
+                        <option value="measure">This measure</option>
+                        <option value="note">This note</option>
+                    </select>
+                    <button type="button" id="hand-preview-clear" hidden></button>
+                </div>
+                <button type="button" id="hand-preview-cancel">Cancel</button>
+                <button type="button" id="hand-preview-done">Done</button>
+            </div>
+            <div id="hand-preview-items"></div>
+        </section>
         <div id="virtual-keyboard-container" class="hidden">
             <button id="keys-lower" type="button" aria-label="Show lower keys" hidden>‹</button>
             <div id="virtual-keyboard"></div>
-            <button id="keys-higher" type="button" aria-label="Show higher keys" hidden>›</button>
+            <div class="keyboard-end-controls">
+                <button id="btn-hide-keyboard" type="button" aria-label="Hide keyboard" title="Hide keyboard" aria-controls="virtual-keyboard-container">×</button>
+                <button id="keys-higher" type="button" aria-label="Show higher keys" hidden>›</button>
+            </div>
         </div>
     </div>
     <div id="piano-loading" role="status" hidden></div>

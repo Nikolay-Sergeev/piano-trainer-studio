@@ -15,6 +15,7 @@ async function main() {
             Object.defineProperty(navigator, 'requestMIDIAccess', {value:undefined});
             localStorage.setItem('pt_trainerMode', 'wait');
             localStorage.setItem('pt_keyboardSize', 'large');
+            localStorage.setItem('pt_pianoQuality', 'standard');
         });
         let releaseVersion, releaseStorage;
         const manifestGate = new Promise(resolve => { releaseVersion = resolve; });
@@ -50,7 +51,7 @@ async function main() {
         assert.equal(await page.locator('#app-version-display').textContent(), 'Version: test-42');
         assert.match(await page.locator('#practice-summary').textContent(), /Wait/);
         assert(await page.locator('#virtual-keyboard').evaluate(el => el.scrollLeft > 0));
-        for (const file of ['js/trainer-core.js','js/pdf-companion.js','style.css']) {
+        for (const file of ['js/trainer-core.js','js/pdf-companion.js','style.css','assets/toolbar.css']) {
             assert.equal(requests.filter(name => name === file).length, 1, file);
         }
         assert(!requests.some(name => name.includes('/audio/')));
@@ -105,10 +106,21 @@ async function main() {
         assert.equal(files().length, 3);
         assert(await page.evaluate(() => !AppState.pressedKeys.size));
         await page.locator('#welcome-demo').click();
-        await page.getByText('Hot Cross Buns', {exact:true}).first().click();
+        await page.getByText('Expressive Playback Demo', {exact:true}).first().click();
         await page.waitForFunction(() => hasPlayableScore && pianoSamplerReady);
         assert.equal(files().length, 30, 'The full bank reuses the first piano sample');
         assert.equal(new Set(files()).size, 30);
+        // Switching scores within this page must keep the decoded samples.
+        await page.evaluate(() => {
+            window.firstBank = pianoSamplerReadyPromise;
+            window.repeatBanners = 0;
+            new MutationObserver(events => { repeatBanners += events.length; })
+                .observe(document.getElementById('piano-loading'), {attributes:true, attributeFilter:['hidden']});
+        });
+        await page.locator('#file-input').setInputFiles(require('node:path').join(__dirname, 'fixtures/grand-staff-repeat.musicxml'));
+        await page.waitForFunction(() => !activeScoreLoads && AppState.currentScoreFileName === 'grand-staff-repeat.musicxml');
+        assert(await page.evaluate(() => pianoSamplerReady && pianoSamplerReadyPromise === firstBank && !repeatBanners));
+        assert.equal(files().length, 30, 'No new audio requests for the next score');
         assert.deepEqual(errors, []);
         console.log('Delayed script and version responses, subpath assets, saved preferences, PDF readiness, version fallback and sampled piano passed.');
     } finally {

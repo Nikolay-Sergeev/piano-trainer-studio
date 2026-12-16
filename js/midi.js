@@ -10,6 +10,8 @@
 let midiAccess = null;
 let activeMidiInput = null;
 let midiActivityTimer;
+// The connection check reads a single note, never a history of the performance.
+let lastInputNote = null;
 
 function showToolbarMidi(active = false) {
     const label = document.getElementById('toolbar-midi');
@@ -139,7 +141,7 @@ function isRecentOutgoingMidiEcho(status, note, velocity) {
 
 async function setupMIDI() {
     if (!navigator.requestMIDIAccess) {
-        showMidiPermissionHelp('Web MIDI is unavailable here. Open the app over HTTPS or localhost in a browser with MIDI support, or play the virtual keyboard.');
+        showMidiPermissionHelp('Web MIDI is unavailable here. Use HTTPS or localhost in desktop Chrome, or try MIDIWeb on iPad. You can still play the on-screen keys.');
         return;
     }
     try {
@@ -152,6 +154,8 @@ async function setupMIDI() {
     midiAccess.onstatechange = () => {
         populateMIDIDevices();
         refreshConnectionStatuses();
+        // The reconnected LED device can have the same ID but a new port.
+        if (AppState.ledOutputMode === 'midi') renderVirtualKeyboard();
     };
     populateMIDIDevices();
     refreshConnectionStatuses();
@@ -187,12 +191,6 @@ function populateMIDIDevices() {
         option.value = input.id; option.text = input.name;
         midiInSelect.appendChild(option);
     }
-    if (midiInSelect.options.length === 1 && typeof showMidiPermissionHelp === 'function') {
-        showMidiPermissionHelp('No MIDI inputs detected. Connect a keyboard to this device or play the virtual keyboard.');
-    } else if (typeof clearMidiPermissionHelp === 'function') {
-        clearMidiPermissionHelp();
-    }
-    
     for (let output of midiAccess.outputs.values()) {
         const optOut = document.createElement('option');
         optOut.value = output.id; optOut.text = output.name;
@@ -211,6 +209,13 @@ function populateMIDIDevices() {
         bindMidiInput(restoredInput);
     } else {
         bindMidiInput(null);
+    }
+    if (midiInSelect.options.length === 1 && typeof showMidiPermissionHelp === 'function') {
+        showMidiPermissionHelp('No MIDI inputs detected. Connect your piano and check MIDI In, or use the on-screen keys.');
+    } else if (savedIn && savedIn !== 'none' && !activeMidiInput) {
+        showMidiPermissionHelp('Your saved piano is disconnected. Reconnect it or choose another device under MIDI In.');
+    } else if (typeof clearMidiPermissionHelp === 'function') {
+        clearMidiPermissionHelp();
     }
     if (savedOut && [...midiOutSelect.options].some(o => o.value === savedOut)) {
         midiOutSelect.value = savedOut;
@@ -238,6 +243,7 @@ function bindMidiInput(input) {
         releaseMidiInputNotes();
     }
     activeMidiInput = input;
+    lastInputNote = null;
     showToolbarMidi();
     if (!input) return;
     input.onmidimessage = msg => {
@@ -252,7 +258,10 @@ function bindMidiInput(input) {
         globalThis.PianoStudio?.midiEvent(cmd, note, vel);
         if (cmd === 0xB0) return;
         triggerVirtualKey(note, cmd === 0x90 && vel > 0, 'midi', vel, msg.timeStamp, channel);
-        if (cmd === 0x90 && vel > 0) showToolbarMidi(true);
+        if (cmd === 0x90 && vel > 0) {
+            lastInputNote = {note, channel, velocity:vel};
+            showToolbarMidi(true);
+        }
     };
 }
 
@@ -265,6 +274,7 @@ document.getElementById('midi-in').addEventListener('change', (e) => {
         appLocalStorage.removeItem(MIDI_IN_NAME_STORAGE_KEY);
     }
     bindMidiInput(e.target.value === 'none' ? null : midiAccess?.inputs.get(e.target.value) || null);
+    if (activeMidiInput) clearMidiPermissionHelp();
     syncMidiInputConfigVisibility();
     updateConnectionStatuses();
 });
@@ -273,6 +283,7 @@ document.getElementById('midi-in-channel').addEventListener('change', (e) => {
     const nextChannel = normalizeMidiInputChannel(e.target.value, 0);
     e.target.value = String(nextChannel);
     if (nextChannel) releaseMidiInputNotes(nextChannel);
+    lastInputNote = null;
     AppState.midiInChannel = nextChannel;
     appLocalStorage.setItem(MIDI_IN_CHANNEL_STORAGE_KEY, String(nextChannel));
 });
@@ -347,6 +358,7 @@ const MidiLedTestController = {
     activeNotes: new Set(),
     waitToken: 0,
     currentOutput: null,
+    currentChannel: 1,
 
     getSelectedOutput() {
         if (!midiAccess) return null;
@@ -383,14 +395,14 @@ const MidiLedTestController = {
         const velocity = typeof LedEngine?.getMidiVelocityForState === 'function'
             ? LedEngine.getMidiVelocityForState('active')
             : 127;
-        const status = getMidiStatus(0x90, getSelectedMidiLightsChannel());
+        const status = getMidiStatus(0x90, this.currentChannel);
         rememberOutgoingMidiMessage(status, note, velocity);
         output.send([status, note, velocity]);
         this.activeNotes.add(note);
     },
 
     sendNoteOff(output, note) {
-        const status = getMidiStatus(0x80, getSelectedMidiLightsChannel());
+        const status = getMidiStatus(0x80, this.currentChannel);
         rememberOutgoingMidiMessage(status, note, 0);
         output.send([status, note, 0]);
         this.activeNotes.delete(note);
@@ -406,7 +418,9 @@ const MidiLedTestController = {
     async stop({ statusText = 'MIDI LED test stopped.' } = {}) {
         this.cancelRequested = true;
         this.waitToken += 1;
-        const output = this.currentOutput || this.getSelectedOutput();
+        // A destination change stops the previous sweep. Never send its
+        // all-notes-off message to a newly selected device or channel.
+        const output = this.currentOutput;
         if (output) {
             for (const note of [...this.activeNotes]) {
                 try {
@@ -416,7 +430,7 @@ const MidiLedTestController = {
                 }
             }
             try {
-                output.send([getMidiStatus(0xB0, getSelectedMidiLightsChannel()), 123, 0]);
+                output.send([getMidiStatus(0xB0, this.currentChannel), 123, 0]);
             } catch (err) {
                 console.warn('MIDI LED test all-notes-off error', err);
             }
@@ -425,7 +439,6 @@ const MidiLedTestController = {
         this.currentOutput = null;
         this.isRunning = false;
         this.updateButton();
-        AppState.hardwareLEDState.clear();
         if (typeof renderVirtualKeyboard === 'function') renderVirtualKeyboard();
         this.setStatus(statusText);
     },
@@ -462,6 +475,7 @@ const MidiLedTestController = {
 
         this.cancelRequested = false;
         this.currentOutput = output;
+        this.currentChannel = getSelectedMidiLightsChannel();
         this.isRunning = true;
         this.updateButton();
         this.setStatus('Running MIDI LED strip test…');
@@ -477,11 +491,11 @@ const MidiLedTestController = {
                 this.sendNoteOn(output, note);
                 this.setStatus(`Testing MIDI LED note ${note} (${i + 1}/${notes.length}).`);
                 const keepGoing = await this.wait(holdMs);
-                if (!keepGoing || this.cancelRequested) break;
+                if (!keepGoing || this.cancelRequested) return;
                 this.sendNoteOff(output, note);
                 if (stepMs > holdMs) {
                     const continueAfterGap = await this.wait(stepMs - holdMs);
-                    if (!continueAfterGap || this.cancelRequested) break;
+                    if (!continueAfterGap || this.cancelRequested) return;
                 }
             }
 

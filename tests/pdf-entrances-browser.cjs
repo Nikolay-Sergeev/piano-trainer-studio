@@ -96,18 +96,42 @@ async function main(){
       assert.equal(await page.evaluate(()=>osmd.cursor.Iterator.CurrentMeasureIndex),m-1);
     }
     await openPdfMenu(page);
+    const notes=el('pdf-show-notes');
+    assert(await notes.isEnabled() && !await notes.isChecked());
+    const snapshot=()=>page.evaluate(()=>CompanionPDF.attachment().pdf);
+    const before=await snapshot();
+    await notes.check();
+    assert.deepEqual(await snapshot(),{...before,showAutomaticNotes:true},'No setup or generated saved points');
     await el('pdf-visit').selectOption('0');
     await el('btn-practice').click();await el('mode-realtime').check();await el('btn-practice').click();
     await page.evaluate(()=>{
       window.entrances=[];
+      window.openingRests=[];
       const begin=CompanionPDF.beginBeat;
-      CompanionPDF.beginBeat=function(m,t,len){
-        begin(m,t,len);
+      CompanionPDF.beginBeat=function(m,t,len,ms){
+        begin(m,t,len,ms);
+        const rest=document.querySelector('.pdf-rest-cursor.vertical');
+        if(rest && rest.parentElement.dataset.measure==='1') {
+          const rect=rest.getBoundingClientRect(), page=rest.closest('[data-page]').getBoundingClientRect();
+          openingRests.push({t:t-m.AbsoluteTimestamp.RealValue, x:(rect.x+rect.width/2-page.x)*1440/page.width,
+            visible:getComputedStyle(rest,'::after').content!=='none', timed:ms>0});
+        }
         const active=document.querySelectorAll('.pdf-beat-mark.active-event');
         if(!active.length)return;
         const rect=active[0].getBoundingClientRect(),paper=active[0].closest('.pdf-reading-page').getBoundingClientRect();
-        entrances.push({m:Number(active[0].parentElement.dataset.measure),t:t-m.AbsoluteTimestamp.RealValue,
-          count:active.length,x:(rect.x-paper.x)*1440/paper.width,
+        const box=active[0].parentElement;
+        let shift;
+        if(box.dataset.measure==='5' && box.classList.contains('current')){
+          box.classList.remove('current');
+          const other=active[0].getBoundingClientRect();
+          box.classList.add('current');
+          shift=Math.abs(rect.left-other.left)+Math.abs(rect.right-other.right);
+        }
+        const cursor=getComputedStyle(active[0],'::after');
+        entrances.push({m:Number(box.dataset.measure),t:t-m.AbsoluteTimestamp.RealValue,shift,
+          kind:active[0].dataset.printedPosition,
+          cursor:(rect.x+parseFloat(cursor.left)-paper.x)*1440/paper.width,
+          count:active.length,x:(rect.x-paper.x)*1440/paper.width,width:rect.width*1440/paper.width,
           center:(rect.x+rect.width/2-paper.x)*1440/paper.width});
       };
       updateTempo('percent',200);
@@ -117,22 +141,138 @@ async function main(){
     await el('btn-play').click();
     const events=await page.evaluate(()=>entrances);
     assert(events.every(e=>e.count===1));
+    const rests=await page.evaluate(()=>openingRests);
+    assert.equal(rests.length,2,'Both opening visits show the rest before the first chord');
+    assert(rests.every(r=>r.t===0 && r.x>174 && r.x<352.5 && r.visible && r.timed),JSON.stringify(rests));
     // The second printed onset in measure 5 is left of the proportional strip.
     // This checks the final reader output, including the actual staff pair.
     const second=events.find(e=>e.m===5 && e.t===.25);
     assert(Math.abs(second.center-231)<5,JSON.stringify(second));
+    assert.equal(second.kind,'automatic');
+    assert(Math.abs(second.cursor-231)<5,JSON.stringify(second));
+    assert(events.filter(e=>e.kind).every(e=>e.width<25 && Math.abs(e.center-e.cursor)<.1),
+      'Matched horizontal guides stay compact and centered on the vertical line');
+    assert(second.shift<.1,'The active measure border must not move a matched strip');
     console.log('Bass-first measure, second strip center',second.center.toFixed(1));
     for(const {m,first} of openings){
       const row=events.filter(e=>e.m===m);
       const offsets=[0,.125,.25,.375,.5,.625,.75,.875];
       const expected=m===1?offsets.slice(1).concat(offsets.slice(1)):m===5?offsets.filter(t=>t!==.125):offsets;
       assert.deepEqual(row.map(e=>e.t),expected);
-      // The ordinary interval starts at the note. On the unevenly spaced
-      // bass-first line the whole measure uses strips centered on noteheads.
-      const position = e => m===5 ? e.center : e.x;
+      // Both matched and approximate marks are centered on an onset.
+      assert(row.every(e=>e.width>0 && e.width<25),'No feedback extends across a beat');
+      const position = e => e.center;
       for(const entry of row.filter(e=>e.t===expected[0]))assert(Math.abs(position(entry)-first)<6,JSON.stringify(entry));
       console.log('Measure',m,'first strip',position(row[0]).toFixed(1),'expected',first,'attacks',row.length);
     }
+    // No XML positions here. Feed two adjacent continuations between real
+    // attacks to exercise a hold with feedback off and no additional markers.
+    await page.locator('.pdf-boxes button[data-measure="5"]').click({position:{x:2,y:6}});
+    const hold = await page.evaluate(()=>{
+      const m=osmd.Sheet.SourceMeasures[4], step=m.Duration.RealValue/32;
+      const t=m.AbsoluteTimestamp.RealValue + .25*m.Duration.RealValue;
+      const note={isRest:()=>false}, tied={...note,NoteTie:{StartNote:note}};
+      const cursor=()=>{
+        const rect=document.querySelector('.pdf-tie-cursor[data-printed-position]')?.getBoundingClientRect();
+        return rect && rect.left+rect.width/2;
+      };
+      function play(i,...notes) {
+        const column={Timestamp:{RealValue:t+i*step-m.AbsoluteTimestamp.RealValue},
+          StaffEntries:notes.map(n=>({VoiceEntries:[{Notes:[n]}]}))};
+        CompanionPDF.beginBeat({AbsoluteTimestamp:m.AbsoluteTimestamp,Duration:m.Duration,
+          VerticalSourceStaffEntryContainers:[column]},t+i*step,4*step);
+        const x=cursor();
+        CompanionPDF.finishBeat([]);
+        return x;
+      }
+      function attack() {
+        CompanionPDF.beginBeat(m,t,4*step);
+        const mark=document.querySelector('.pdf-beat-mark.active-event');
+        const x=mark.getBoundingClientRect().left+parseFloat(getComputedStyle(mark,'::after').left);
+        CompanionPDF.finishBeat([]);
+        return x;
+      }
+      const x=attack(), first=play(1,tied), second=play(2,tied);
+      const toggle=document.querySelector('#pdf-show-notes');
+      toggle.click();
+      const horizontal=document.querySelector('.pdf-tie-cursor');
+      const r=horizontal.getBoundingClientRect();
+      const single=document.querySelectorAll('.pdf-beat-mark.active-event').length===1;
+      const neutral=getComputedStyle(horizontal).backgroundColor==='rgba(15, 75, 155, 0.23)';
+      const aligned=cursor()==null && Math.abs(r.left+r.width/2-x)<.1;
+      toggle.click();
+      const mixed=play(3,tied,note);
+      // A shorter voice can rest or have a hidden playback note under
+      // the longer chord. Neither one creates a new marker or a grade.
+      const restNote={isRest:()=>true};
+      const location=()=>{
+        const lines=document.querySelectorAll('.pdf-beat-mark.active-event[data-printed-position]');
+        if(lines.length!==1)return;
+        const r=lines[0].getBoundingClientRect();
+        return r.left+r.width/2;
+      };
+      play(0,{...note,Length:{RealValue:step}},{...note,Length:{RealValue:3*step}});
+      play(1,restNote);
+      const underRest=location();
+      play(2,{...note,PrintObject:false,Length:{RealValue:10*step}});
+      const underHidden=location();
+      play(3,restNote);
+      const silence=!!document.querySelector('.pdf-rest-cursor.vertical') && location()==null;
+      play(0,{...note,Length:{RealValue:step}});
+      const rest=play(1,restNote);
+      const afterRest=play(2,tied);
+      attack();
+      const gap=play(2,tied);
+      attack();
+      play(1,tied);
+      CompanionPDF.cancelBeat();
+      return [single,neutral,aligned,Math.abs(first-x)<.1,Math.abs(second-x)<.1,
+        Math.abs(underRest-x)<.1,Math.abs(underHidden-x)<.1,silence,mixed,rest,afterRest,gap,cursor()];
+    });
+    assert.deepEqual(hold,[true,true,true,true,true,true,true,true,undefined,undefined,undefined,undefined,undefined]);
+    await page.evaluate(async()=>{
+      const {restPosition}=await import('./js/pdf-reading-pages.js');
+      const {printedRestCenters}=await import('./js/pdf-beat-anchors.js');
+      const {restSpan}=await import('./js/pdf-written-beats.js');
+      const expect=(v,message)=>{if(!v)throw Error(message);};
+      const entry=(t,rest,len=.25)=>({Timestamp:{RealValue:t},StaffEntries:[{VoiceEntries:[
+        {Notes:[{isRest:()=>rest,Length:{RealValue:len}}]}
+      ]}]});
+      const measure=(...columns)=>({AbsoluteTimestamp:{RealValue:0},Duration:{RealValue:1},
+        VerticalSourceStaffEntryContainers:columns});
+      const bar=measure(entry(0,false),entry(.25,true),entry(.5,true),entry(.75,false));
+      const held=measure(entry(0,false,.75),entry(.25,false),entry(.5,true));
+      expect(!restSpan(held,.5),'A sustained lower voice is not a new rest');
+      const rests=printedRestCenters({x:0,y:0,w:1,h:1},[.36,.361,.62].map(x=>({x,y:.5,text:'\uE4E5'})),.04);
+      const anchor=t=>t===0 ? .15 : .81;
+      const position=(t,glyphs)=>restPosition({rests:glyphs,headWidth:.04},restSpan(bar,t),t,t+.25,anchor);
+      expect(position(.25,rests).x===.36 && position(.5,rests).x===.62,'Follow aligned rest symbols in order');
+      const a=position(.25,[.4]), b=position(.5,[.4]);
+      expect(a.estimated && b.estimated && a.x>.15 && a.x<b.x && b.x<.81,'Ambiguous rests stay inside the gap');
+      const gap=restPosition({headWidth:.04},restSpan(bar,.25),.25,.5,
+        t=>t===0 ? null : t===12500000 ? .65 : .81,[0,12500000,75000000]);
+      expect(gap.estimated && gap.x>.65 && gap.x<.81,'An unplaced neighbor still respects confirmed positions');
+      const before=document.querySelectorAll('.pdf-beat-mark:not(.active-event)').length;
+      CompanionPDF.beginBeat(measure(entry(0,true,1)),0,4,2000);
+      const line=document.querySelector('.pdf-rest-cursor.vertical.approximate');
+      const animation=line.getAnimations()[0];
+      animation.pause();
+      function x(ms) {
+        animation.currentTime=ms;
+        const r=line.getBoundingClientRect(), p=line.parentElement.getBoundingClientRect();
+        return (r.x+r.width/2-p.x)/p.width;
+      }
+      expect(x(0)<.15 && Math.abs(x(1000)-.5)<.02 && x(2000)>.85,'Follow a full silent measure');
+      const toggle=document.querySelector('#pdf-show-notes');
+      toggle.click();
+      expect(getComputedStyle(line,'::after').content==='none','Vertical rest cue obeys precise note cursor');
+      toggle.click();
+      expect(getComputedStyle(line,'::after').content!=='none','Restore a running rest without restarting it');
+      CompanionPDF.finishBeat([]);
+      CompanionPDF.cancelBeat();
+      expect(!line.isConnected && before===document.querySelectorAll('.pdf-beat-mark:not(.active-event)').length,
+        'A cancelled rest leaves no grade or line');
+    });
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -19,7 +19,7 @@ The timing cache and LED preview timeline both temporarily reset and traverse th
 
 ## One playback event
 
-`startPlaybackFromToolbar()` resumes audio, optionally enters fullscreen, builds preview while preserving scroll, applies the mode latency profile, and starts count-in. Its callback starts Tone transport and `playbackLoop()`.
+`startPlaybackFromToolbar()` resumes audio, optionally enters fullscreen, builds preview while preserving scroll, applies the mode latency profile and selects the Play or Resume count-in. Both settings default on. A manual pause makes the next start a resume. Cancelling an unfinished count preserves the original choice. Reset, score replacement, completion and seeking to a new position select Play. Either path starts Tone transport and `playbackLoop()` once, immediately if the selected count is disabled. Input during the count cannot affect grading. The independent Loop Count-in setting controls repeat passes.
 
 For a nonempty event, `playbackLoop()`:
 
@@ -30,7 +30,7 @@ For a nonempty event, `playbackLoop()`:
 5. Handles loop boundaries, metronome scheduling, and mode-specific waiting.
 6. On advancement, processes missed notes, updates the visible cursor, scrolls if enabled, and enters the next event.
 
-Empty-entry traversal uses animation-frame continuation. **Play** and **Reset** become available after a playable score loads. Finishing the score without Loop pauses playback and leaves the attempt available for review. Pressing **Play** again starts a fresh attempt at the beginning with the usual count-in.
+Empty-entry traversal uses animation-frame continuation. **Play** and **Reset** become available after a playable score loads. Finishing the score without Loop pauses playback and leaves the attempt available for review. Pressing **Play** again starts a fresh attempt at the beginning using the Play count-in preference.
 
 ## Loop range and resume
 
@@ -68,13 +68,18 @@ Wait's UI says score playback is unavailable and disables accompaniment routing 
 
 ## Matching and scoring
 
-`buildExpectedNotesFromEntries()` uses hand roles and enabled practice hands. It excludes rests, tie continuations, hidden/non-rendered cue/ornamental notes, and notes outside the configured player range. Out-of-range targets are tracked separately rather than blocking a smaller keyboard.
+`buildExpectedNotesFromEntries()` uses hand roles and enabled practice hands. It excludes rests, tie continuations, hidden notes, cues, written grace notes, and notes outside the configured player range. Out-of-range targets are tracked separately rather than blocking a smaller keyboard.
 
-Playable groups retain the existing `staffId|handRole|midi` identity: one attack/credit or missed-note penalty per group. Each group now retains every available per-note cached anchor in `anchors`; its original primary `anchor` still controls matching proximity. Correct, early-carried and missed feedback paints each distinct position once, including side-shifted unison voices; overlapping glyphs do not stack opacity. Different staves/roles remain separate. Playback scheduling and visual sustain merging are unchanged.
+Playable notes first group by `staffId|handRole|midi`. At each iterator stop, `HandAssignment.mergePracticeUnisons` combines a pitch assigned to both active hands within the same part. This gives one credit or one missed-note penalty. Either hand can practice the pitch independently. Successive attacks, separate parts and same-hand unisons across ordinary staves stay independent. The first group supplies the single key and preview color, with the longer visual duration.
+
+Each shared target keeps all original `sourceNotes` and cached `anchors`. For sources on another staff, `sourceStaffIds` preserves their staff for geometry refresh, diagnostics and trills. The primary `anchor` controls matching proximity. Correct, early-carried and missed feedback paint each distinct position once, including side-shifted unisons. [Both Clair de Lune editions](DEVELOPMENT.md#clair-de-lune-voice-comparison)
+
+Explicit notation and TAB pairs use their own rule. After role, visibility, cue and tie filtering, only an unambiguous pair at the same pitch and iterator stop combines. Both copies retain their own feedback anchors through resize. A pitch playable on only one staff remains required. The preview follows the same rule. [Checks](DEVELOPMENT.md#notation-and-tab-checks)
 
 `findExpectedMatchForMidi()` chooses an unhit matching pitch; if multiple candidates exist, rendered anchor proximity to cursor X breaks ties. A key attack can:
 
 - Hit a required note: add correct credit, draw its anchored feedback, and mark it hit.
+- Play an optional grace or alternate on a marked trill. A required pitch always takes precedence. Optional attacks still reach live monitoring but add no credit, error, held-note evidence or PDF result. Wait and Follow accept the written grace pitches with their principal. Realtime also allows the lead-in from 120 ms before to 180 ms after the group opens, subject to the active group. For a trill the main note is required once. The helper honors an explicit half or whole step, otherwise using the upper accidental or key signature. The neighbor permits a return to the main pitch. Wait allows a finish on the next group for up to the shorter of the note duration and one second, ending when the next target is hit. Ordinary MIDI runs and plain text instructions supply no ornament metadata.
 - Match an already satisfied/sustained note: suppress a false wrong result without adding fresh credit.
 - Reserve a future note: defer credit until its target event is built.
 - Match none of those: count a wrong attack and show wrong feedback.
@@ -102,13 +107,17 @@ The [navigation comparison](../tests/score-navigation-browser.cjs) loads identic
 
 `PTTiming.getTraversalBeatsToWait()` uses playable current-measure remainder for backward timestamp movement and jumps over more than one measure. Ordinary progression uses the timestamp difference. `getRemainingMeasureWaitWhole()` prefers actual cached measure length, then nominal meter, then a fallback if data is unavailable. Keep those units distinct.
 
+At the end of the score, the iterator has no next event for computing the wait. `playbackLoop()` uses the written end of the final measure, including the rest of a sustain in another voice. It captures the outgoing note duration as a fallback before OSMD clears the entries. The [final-measure checks](DEVELOPMENT.md#simulated-devices-and-final-measures) cover both a shorter last note and a rest.
+
 `rebuildMeasureTimingCache()` derives event starts and observed next starts while traversing the score, with meter fallback. Pickup measures, long rests, repeat topology, and empty measures require real-score tests; nominal meter alone is insufficient.
 
 `getCombinedTieLength()` follows the current note's successor in OSMD's ordered shared `NoteTie.Notes` array, with explicit next-note links as a fallback. It sums each visited same-pitch segment once, stops at a pitch mismatch and guards against cycles. Real bundled scores confirmed the former helper returned to the start after two segments, truncating longer ties. The fix changes only traversal, not cursor advancement or scheduling policy.
 
 By default, score playback retains 90% of the calculated duration at the attack's effective tempo, and visual sustain retains 85% (including Wait's musical end timestamp). Optional [expressive playback](MIDI_AUDIO_LED.md#optional-expressive-score-playback) shortens untied staccato output only; combined ties, visual sustains and traversal timing retain their existing factors. Continuation notes still require no new attack and create no fresh sustain marker. Ties crossing tempo changes, structural jumps and loop boundaries retain existing behavior; the tie fix does not introduce tempo integration across segments or change pause/reset cleanup. See [real-score regression checks](DEVELOPMENT.md#multi-segment-tie-checks) and the [fix evidence](CHANGELOG.md#2026-10-30--multi-segment-tie-duration-no-application-release).
 
-Metronome clicks can be local or MIDI channel 10. Wait uses a dedicated ticking path; other progression windows schedule clicks from musical timing. Count-in currently uses the meter numerator with `60 / effectiveBpm` seconds per click, so compound/denominator-sensitive meter should be acceptance-tested rather than assumed correct.
+Realtime and Follow schedule local clicks, MIDI channel 10 clicks and the Tempo pulse from beat positions in the current playback interval. The beat offset and interval length are both measured in whole notes. Their ratio determines when a beat falls within the available seconds, including during a sustained note or rest. The next interval owns any beat exactly at its start.
+
+The count-in uses the upcoming measure's tempo and one click per written beat in Realtime and Follow. At 120 quarter notes per minute, 6/8 means six clicks spaced 250 ms apart. Wait uses an independent quarter-note clock for both the count-in and ongoing click. Playing a note does not restart it. All three modes use the meter numerator for the count and share the same immediate local audio time. [Metronome timing](DEVELOPMENT.md#metronome-timing)
 
 ## Stop/reset boundaries and verification
 

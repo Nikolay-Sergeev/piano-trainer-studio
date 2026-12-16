@@ -3,7 +3,7 @@
     const byId = id => document.getElementById(id);
     const status = byId('practice-status');
     const review = byId('practice-review');
-    const retry = byId('retry-practice');
+    const reset = byId('reset-practice');
     const summary = byId('session-summary');
     const grade = byId('live-score');
     const loopRanges = document.querySelectorAll('.loop-range');
@@ -141,6 +141,12 @@
         for (const range of loopRanges) {
             if (range.textContent !== loop) range.textContent = loop;
         }
+        const loopButton = byId('btn-looper');
+        loopButton.title = loop ? 'Loop · Measures ' + loop : 'Loop';
+        loopButton.setAttribute('aria-label', loopButton.title);
+        loopButton.classList.toggle('is-loop-enabled', !!loop);
+        byId('btn-more-loop').classList.toggle('is-loop-enabled', !!loop);
+        byId('btn-more').classList.toggle('has-enabled-loop', !!loop);
         byId('session-loop').hidden = !loop;
         status.hidden = !hasPlayableScore;
         byId('btn-play').setAttribute('aria-busy', String(playbackStartPending && !isPlaying));
@@ -158,12 +164,12 @@
         status.title = setup.join(' · ') + ' — View practice results';
         const results = score.correct + score.wrong > 0;
         summary.textContent = `${hand} · ${tempo}`;
-        retry.disabled = isPlaying || playbackStartPending || !results;
-        retry.textContent = loop ? 'Retry loop' : 'Retry score';
+        reset.disabled = byId('btn-reset').disabled;
+        reset.textContent = loop ? 'Reset loop' : 'Reset score';
         updateResults();
-        byId('review-hint').textContent = isPlaying ? 'Pause to set a loop or retry.' : !results
+        byId('review-hint').textContent = isPlaying ? 'Pause to set a review loop.' : !results
             ? 'Your accuracy will appear after the first graded note.'
-            : suggestions.hidden ? 'Retry starts a fresh attempt and clears these results.'
+            : suggestions.hidden ? 'Reset clears these results and keeps your saved history.'
             : 'Choose a temporary loop, then press Play. Save or return in Loop.';
     }
 
@@ -178,11 +184,9 @@
             sync();
         }
     });
-    retry.addEventListener('click', () => {
-        if (retry.disabled) return;
+    reset.addEventListener('click', () => {
         review.hidePopover();
         byId('btn-reset').click();
-        byId('btn-play').click();
     });
 
     let recentRequest = 0;
@@ -215,7 +219,8 @@
 
     const keyboard = byId('virtual-keyboard');
     const visible = byId('check-keyboard');
-    const keyboardToggle = byId('btn-keyboard-toggle');
+    const showKeyboard = byId('btn-show-keyboard');
+    const hideKeyboard = byId('btn-hide-keyboard');
     const size = byId('keyboard-size');
     const lower = byId('keys-lower');
     const higher = byId('keys-higher');
@@ -226,8 +231,7 @@
     function setKeySize() {
         const large = size.value === 'large';
         size.disabled = !visible.checked;
-        keyboardToggle.textContent = visible.checked ? 'Hide keys' : 'Show keys';
-        keyboardToggle.setAttribute('aria-expanded', String(visible.checked));
+        showKeyboard.hidden = visible.checked;
         keyboard.classList.toggle('large-keys', large);
         lower.hidden = higher.hidden = !large;
         if (!size.disabled) {
@@ -248,7 +252,16 @@
         appLocalStorage.setItem('pt_keyboardSize', size.value);
         setKeySize();
     });
-    keyboardToggle.addEventListener('click', () => visible.click());
+    // Share the Display preference and return keyboard focus to the opposite action.
+    for (const [button, next] of [[hideKeyboard, showKeyboard], [showKeyboard, hideKeyboard]]) {
+        button.addEventListener('click', event => {
+            visible.click();
+            if (event.detail === 0) {
+                const target = [next, byId('btn-display'), byId('btn-more')].find(b => b.offsetWidth);
+                target?.focus({preventScroll:true});
+            }
+        });
+    }
     visible.addEventListener('change', setKeySize);
     setKeySize();
     function resetKeySize() {

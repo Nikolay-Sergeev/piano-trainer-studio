@@ -2,7 +2,120 @@
 
 Reconciled October 30, 2026 against current source and the [change history](CHANGELOG.md). This is an outstanding-work list, not a list of known failures. An unchecked test means evidence is still needed. Recording an item does not authorize implementation; follow [AGENTS.md](../AGENTS.md).
 
+## Before the next release
+
+See the [owner checklist](RELEASE_CHECKLIST.md) for the remaining tests and [release rehearsal](DEVELOPMENT.md#release-rehearsal) for the scope and limits of the local checks. Keep the current engraving and playback baseline for this release.
+
+- [x] Refresh the [player guide](../README.md), [LED setup](LED-Setup.md), screenshots and in-app Quick start. [Guide checks](DEVELOPMENT.md#player-guides-and-quick-start)
+- [x] Check the first session in isolated Chrome. Verify menu labels and Help, opening a local file, MIDI denial and reconnect, conversion errors, and HTTP JSON fallback after switching to DDP. Add **Settings → Connection check**. [First-session test](../tests/first-session-browser.cjs)
+- [x] Make the Windows and Mac launchers wait for the correct server. Check Windows paths with spaces, missing Node and occupied ports. Record executable permissions and LF for active Mac launchers. Keep the existing desktop origin and show MIDIWeb directions on the Wi-Fi page. [Launcher checks](DEVELOPMENT.md#alternative-local-server-and-launchers)
+- [x] Rehearse opening a cached v1.61 profile and importing its two backups into a fresh profile. Cover newer loops, hand overrides and history separately. [Upgrade test](../tests/release-upgrade-browser.cjs)
+- [x] Audit the bundled software and credits, exclude the redundant OSMD files and obsolete shortcut from Git archives, and draft [release notes](RELEASE_NOTES.md).
+- [x] Replace uncertain demo editions with [five documented scores](VENDOR_INVENTORY.md#starter-scores). Update Quick start and replace retired diagnostic scores with [original fixtures](DEVELOPMENT.md#demo-and-diagnostic-fixtures). Saved library entries remain unchanged.
+- [x] Move to [webmscore 1.2.1](DEVELOPMENT.md#updating-webmscore), preserve concert pitches for new MIDI file imports, and include the license, notices, matching source downloads and a manual version checker.
+- [x] Fix the Musette credit overlapping the first treble staff. Preserve the original MXL and compare notehead and beam positions with OSMD. [Browser checks](DEVELOPMENT.md#demo-and-diagnostic-fixtures)
+- [x] Show [locally generated QR codes](../README.md#connect-your-tablet) and the full addresses in the Windows and Mac Wi-Fi launchers. Verify decoding and Help access in isolated Chrome. [Launcher checks](DEVELOPMENT.md#alternative-local-server-and-launchers)
+- [x] **[Candidate rehearsal](DEVELOPMENT.md#candidate-checks-on-december-15).** Checked a long simulated session, playback dynamics, navigation, tablet emulation, backups, hosted guides and demos. Physical acceptance remains below.
+- [x] **Clear stale WLED notes.** Reproduced held lights after Reset and output changes. Verified both transports, delayed test packets, stopping and restarting, and helper loss in [Chrome](../tests/wled-shutdown-browser.cjs) and checked loopback output.
+- [x] **Ignore artificial MIDI spacing on PDFs.** A mismatched edition produced 87 proposed positions. The [reader regression](../tests/pdf-score-cursor-browser.cjs) found the seven justified matches after a fresh import and preserved them on reopen.
+- [x] **Candidate distribution review.** Checked the archive and 48 hosted files against `18903eb`, all 24 webmscore package files against npm and ten source downloads against their checksums. Replaced the hosted JavaScript directory link that returned 404 with the [source entry point](../assets/vendor/webmscore/1.2.1/src/index.js).
+- [x] **[Simulate practice with external outputs](DEVELOPMENT.md#simulated-devices-and-final-measures).** Reproduced stale MIDI lights and score notes after port or channel changes. Verified original note releases, reconnection and both WLED transports with simulated devices. Actual sound and strip appearance still need hardware.
+- [x] **Remove the extra wait when looping the final bar.** Verified the [6/8 rest](../tests/metronome-browser.cjs), the Expressive Playback Demo, C Major Scale, written repeats and alternate endings. [Before and after timing](DEVELOPMENT.md#simulated-devices-and-final-measures)
+- [x] **[Historical listings](VENDOR_INVENTORY.md#release-review).** Removed 21 older GitHub release listings and verified that v1.61 remained Latest and unchanged. All 36 tags retained their original targets.
+- [x] **Prepare [v1.62-rc.1](RELEASE_NOTES.md) as a prerelease.** Matched the manifest and fallback, verified the cached upgrade and fresh restore from v1.61, and checked all ten converter source archives. The notes link to the tagged source instructions. Keep v1.61 as Latest.
+- [x] **Separate the website from development.** Verified [production](DEVELOPMENT.md#version-and-release-policy) at the v1.62-rc.1 commit `211c74f`, with v1.61 still Latest. Tested [settings and library imports from all 35 earlier tags](DEVELOPMENT.md#restoring-older-backups-in-v162-rc1). The owner deferred handling zoom above 150% in v1.0.0–v1.0.7 settings files.
+- [ ] **Stable download.** Link the [matching sources](VENDOR_INVENTORY.md#release-review) again at the stable tag. Recheck source access while downloads remain available. The v1.61 ZIP and earlier tags still contain the previous converter and demo editions. Keep any review of those files separate from the 1.2.1 package.
+- [x] **Merge Salamander into main without a numbered release.** Verified the [cached upgrade and backup restore](DEVELOPMENT.md#release-rehearsal) with both builds reporting 1.61. The v1.61 release ZIP still contains the previous sounds.
+- [ ] **Before the stable release**, complete the [Salamander listening and device checks](RELEASE_CHECKLIST.md#salamander-playback). The owner chose to keep the +24 accent. [Concert comparison](DEVELOPMENT.md#basic-expression-checks)
+- [ ] **Complete the [device checks](RELEASE_CHECKLIST.md#on-your-piano).** Native Mac launch, browser handoff, backup of real scores, long-session playing and listening, physical MIDI and WLED remain open. The one-off QR worked. Test the [built-in code and MIDIWeb on your own Wi-Fi](RELEASE_CHECKLIST.md#on-your-lights-and-tablet).
+- [ ] **Check the [measured zoom pause](DEVELOPMENT.md#candidate-checks-on-december-15).** The longest gap was 3.67 s on a dense synthetic score under load. A [separate run](DEVELOPMENT.md#simulated-devices-and-final-measures) measured 1.10–1.29 s for the same dense score and 0.11–0.19 s for the Musette demo. Repeat on the release machine and note the score, zoom levels and whether input or playback stalls. Live marker counts stayed bounded.
+- [ ] **If using PDF-only conversion**, compare the result with a known score. [Audiveris on Windows](DEVELOPMENT.md#candidate-checks-on-december-15) missed six measures in one fixture and rejected two sparse second pages. Keep the experimental warning.
+- [ ] **Check the final version.** When a release is requested, follow the [version policy](DEVELOPMENT.md#version-and-release-policy). Verify the hosted build, installed shortcut and final ZIP including Help and a saved PDF in a returning profile.
+
+## After the next release
+
+- [ ] **Review feedback placement and OSMD after the owner ships the next release.** [Detailed plan, regression cases and commands](FEEDBACK_AND_OSMD_PLAN.md) · Planning recorded December 15, 2026. Implementation deferred.
+  - [ ] Capture the shipped baseline. Expand whole-score comparisons and timed repeat checks. Protect the fixes for markers following beam slopes, resize and zoom displacement, and slowdown from accumulating live feedback.
+  - [ ] Evaluate OSMD 3 independently with current placement and playback timing.
+  - [ ] Compare indexed noteheads with current markers in diagnostics. Count missing mappings and visually verify differences.
+  - [ ] Record separate decisions on the renderer and placement changes, with grading, two-measure feedback, long-session performance and listening results.
+
+Keep these experiments separate from the OSMD decision.
+
+- [x] **Enable expression for new players and retire Simple synth.** Existing profiles keep their expression choice and selected piano. Verified [defaults, opt-outs, backup compatibility and the accent comparison](DEVELOPMENT.md#basic-expression-checks). [Dense chord tests](DEVELOPMENT.md#simple-synth-comparison-and-removal) checked sample playback after removal.
+- [x] **Bundle the piano choices.** [Piano quality](MIDI_AUDIO_LED.md#piano-quality) lists Standard, Enhanced (default), Studio and Concert. The layered pianos share one MP3 set. [Browser checks](DEVELOPMENT.md#piano-quality-checks) verified all 16 layers, reuse between Studio and Concert, failed upgrades, held notes, saved choices and tablet fallback.
+- [x] **Confirm Studio and Concert before loading.** [Browser checks](DEVELOPMENT.md#piano-quality-checks) verified preview without loading, saving after success, deferred startup with MIDI monitoring and **Reset to Standard**. [Listening and sustained memory use on real devices](RELEASE_CHECKLIST.md#salamander-playback) remain open.
+- [ ] **Investigate opt-in DDP from iPad through a computer.** Review the Windows and Mac `Future Use` scripts alongside the browser and [helper](DEVELOPMENT.md#optional-wled-helper), which currently use loopback. The Wi-Fi launcher alone cannot provide DDP. Design a paired relay restricted to the intended tablet and controller before enabling LAN access. Test disconnects, latency and HTTP JSON fallback on real devices.
+
 ## Confirmed problems and limitations
+
+- [x] **Keep the metronome ticking between notes.** Verified syncopation, holds, rests, 6/8 count-in and rapid input in Wait in Chrome. Listening and physical MIDI checks remain open. [Metronome timing](DEVELOPMENT.md#metronome-timing)
+- [x] **Compact Loop button.** Show the measure range only while enabled. Checked touch sizing, four-digit ranges and returning to icon width. [Checks](DEVELOPMENT.md#toolbar-and-floating-pause)
+- [x] **Responsive toolbar and optional floating Pause.** Verified the icon menus, compact labels, overflow order and saved Display choice in Chrome, including simulated iPad sizes and all three practice modes. [Checks](DEVELOPMENT.md#toolbar-and-floating-pause)
+- [ ] **Physical iPad acceptance.** Open a score with a PDF and a loop. Rotate the iPad, open Display, enable Hide toolbar during playback and try Pause during count-in and a passage. Check touch reach, restored controls and MIDI input with the usual piano, including MIDIWeb fullscreen.
+
+- [x] **Reset hands and restore from backup.** Checked both *Clair de Lune* files in the same library. Reset, Undo, Cancel, Clear all and reimport after Done passed in Chrome. [Reset and restore checks](DEVELOPMENT.md#hand-assignment-backup-checks)
+- [x] **Back up score-specific hand assignments and confirm saves.** Verified full and folder transfers, existing local edits, older backups, both override scopes, save confirmation and storage failure feedback in Chrome. [Checks on both Clair de Lune files](DEVELOPMENT.md#hand-assignment-backup-checks)
+- [x] **Override one note or a voice in one measure.** Verified precedence, reviewing and clearing, persistence, settings backup and both *Clair de Lune* files. [Regression checks](DEVELOPMENT.md#hand-override-checks)
+
+- [x] **Preview hand colors and edit assignments on the score.** Checked both *Clair de Lune* files, PDF-only and split views, zoom and four-channel MIDI imports in Chrome. [Preview checks](DEVELOPMENT.md#hand-preview-and-display-checks)
+- [x] **Find an assignment by selecting a note.** Moved Preview/Edit above the list. Checked staff and voice lookup, overlapping notes and automatic scrolling of the bottom panel. [Click and tap checks](DEVELOPMENT.md#hand-preview-and-display-checks)
+- [x] **Compact Display menu.** Checked responsive checkboxes, expandable track and layout sections, summaries and saved preferences. [Track choices](../tests/instrument-visibility-browser.cjs) · [Layout controls](../tests/notation-layout-browser.cjs)
+- [ ] **Device acceptance.** Try scrolling and pinning voices on a physical tablet. Check practice after Done and Cancel using a MIDI piano and LEDs. [Browser coverage](DEVELOPMENT.md#hand-preview-and-display-checks)
+
+- [x] **One press for a shared piano pitch.** Wait and Realtime passed at all six affected stops across both *Clair de Lune* scores. Verified hand selection and original feedback anchors in Chrome. [Evidence](DEVELOPMENT.md#clair-de-lune-voice-comparison) · [Grouping rules](PRACTICE_ENGINE.md#matching-and-scoring)
+- [x] **Include Fill from staff in Use suggested voices.** [Both editions](DEVELOPMENT.md#clair-de-lune-voice-comparison) matched manual Fill for every piano attack. [Browser check](../tests/voice-fill-browser.cjs) covers Undo and explicit hand, Ignore and Accompaniment choices. Musical fit and physical MIDI and LED checks remain player-specific.
+- [ ] **Historical MIDI stall comparison.** The [test](../tests/realtime-midi-stall-browser.cjs) timed out before the old MIDI input connected when loading selected scripts from `adb0c69` with current HTML. The four current scenarios passed independently. The comparison also passed when replayed with the old revision’s matching HTML and scripts. Update the historical fixture separately. [Scenario](DEVELOPMENT.md#timestamped-midi-during-a-cpu-stall)
+- [x] Offer a manual voice assignment from staff choices without changing the default or adding controls to Staff mode. [Duet and Moonlight Sonata checks](DEVELOPMENT.md#filling-voice-assignments-from-staves). Musical fit on the player’s own scores and physical MIDI and LED response remain unverified.
+- [x] Show a cross-staff suggestion above the Practice modes and keep one **App plays** row at phone widths. Reproduced the duplicate on `23f57ad` and checked all three modes after the fix. [Practice checks](DEVELOPMENT.md#practice-notice-and-piano-sample-reuse)
+- [ ] **Repeated piano loading message.** The player reported seeing it on each score. [Chrome measurements](DEVELOPMENT.md#practice-notice-and-piano-sample-reuse) showed one message per fresh page and no new audio requests on score changes. If it recurs without a page reload, capture the host, score-opening path and audio transfers.
+
+- [x] Split Play and Resume in Tempo, keep the repeat count in Loop and align results Reset with the toolbar. Follow PDF rests while preserving held notes. [Regression and replay evidence](DEVELOPMENT.md#count-in-results-and-pdf-rests)
+- [ ] Check on a physical keyboard that the selected counts are audible on start, resume and loop repeat, including with MIDI click output. Confirm the first played note and the moving rest cue at playing speed.
+
+- [x] Keep the PDF line on sustained notes under rests, hidden entries and ignored instruments. [Verified with both Clair de Lune scores](DEVELOPMENT.md#pdf-cursor-during-sustained-notes). A physical keyboard check remains open.
+
+- [x] Label practice generation experimental, flag incomplete scans and retry safe layout failures. Missing music still requires a corrected digital score. [Checks and limits](DEVELOPMENT.md#recovering-generated-practice-scores)
+
+- [x] Check the printed page for missing cursor positions when creating a practice score or reusing its scan. [Regression results](DEVELOPMENT.md#checking-gaps-in-generated-cursor-drafts)
+
+- [x] Import and review image pages and straighten existing PDF scans. [Chrome checks](DEVELOPMENT.md#images-and-scanned-pdfs) cover both Clair editions, Arirang, cleanup and marker storage.
+- [ ] Review the three-measure difference between the desktop transcription of the six-page Arirang scan and the matching MXL before using that transcription for grading. [Observed counts](DEVELOPMENT.md#images-and-scanned-pdfs)
+- [ ] Check real phone photos with glare and curved paper on a touch device. Current evidence covers simulated lighting, skew and perspective.
+
+- [x] **Group connected ensemble staves into one box per written measure.** [Scanner checks](DEVELOPMENT.md#automatic-measure-boxes) cover the violin and piano arrangement, unlabeled staves, independent rows and TAB.
+- [x] Follow the active practice lines across a single staff and a grand staff. [Three-staff checks](DEVELOPMENT.md#three-staff-beat-and-cursor-checks) cover the duet, hidden instrument labels, ties and saved corrections.
+- [ ] Check additional duet editions with missing or reordered accompaniment. Verify that uncertain matches keep the timing fallback.
+- [x] Recognize overprinted fret numbers on notation-plus-TAB PDFs while preserving repeated attacks. [Comparison and limits](DEVELOPMENT.md#overprinted-tab-digits)
+- [x] Match guitar notation above TAB and grade a doubled pitch once. [Notation and TAB checks](DEVELOPMENT.md#notation-and-tab-checks) cover the automatic cursor, saved review and Wait input.
+- [ ] Investigate the imported F♯ onset in measure 59 of Arirang separately from [verified PDF positions](DEVELOPMENT.md#notation-and-tab-checks). Verify more image-only editions and physical MIDI input.
+
+- [x] **Remove the empty strip beside the virtual keyboard.** [Keyboard checks](DEVELOPMENT.md#instrument-shortcuts-and-display) cover full-width fit, touch targets near the close button and navigation in Large keys.
+- [x] **Match Guitar Trainer’s three Visible tracks options.** [Chrome checks](DEVELOPMENT.md#visible-instruments) cover the expandable Custom list, practice locks and saved views from the previous picker.
+- [x] **Show optional instruments per score and keep every practiced instrument visible.** [Chrome checks](DEVELOPMENT.md#visible-instruments) cover assignments, saved views, cursor placement and grading continuity.
+- [ ] **Modern Guitar Pro import.** Two GP 8.1.3 examples failed in the existing converter before display selection. A duet export triggered a conversion error and a seven-track file produced no playable measures. [Earlier formats passed](DEVELOPMENT.md#visible-instruments).
+- [ ] **Directions from hidden instruments.** In the violin and piano *Clair de Lune* MXL, OSMD still displays the violin instruction and a duplicate expression above the piano-only staff. The [visibility checks](DEVELOPMENT.md#visible-instruments) found no displaced notes.
+
+- [x] **Offer just the current PDF measure for different printed arrangements.** [Chrome checks](DEVELOPMENT.md#measure-only-pdf-view) covered independent feedback visibility, saved choices and cross-score digital highlighting.
+
+- [x] **Move keyboard controls off the toolbar and measure shading to Display.** [Chrome checks](DEVELOPMENT.md#instrument-shortcuts-and-display) covered the saved choices, all 88 key targets, PDF marking and narrow split layouts with touch emulation.
+
+- [x] **Exclude hidden attacks and recognize explicit ties between voices.** [Chrome checks](DEVELOPMENT.md#hidden-notes-and-cross-voice-ties) covered mixed chords, *Clair de Lune* measures 26 and 61, Wait, Follow and Realtime. The [fullscreen check](../tests/fullscreen-practice-browser.cjs) covers the restored outline and translucent center.
+- [x] **Optional grace notes, trill alternations and digital measure shading.** [Chrome checks](DEVELOPMENT.md#optional-ornaments-and-measure-shading) cover all modes, the Wait transition and the separate notation and PDF controls.
+- [ ] Verify ornament timing with a physical MIDI keyboard, including fast trills and an adjacent chord sharing the upper pitch.
+- [ ] Review overlapping title credits above the first system in narrow digital views of *Clair de Lune*. Seen in Chrome at 390 px and in a split pane. The measure shading uses the existing measure bounds. No engraving changes were made.
+
+- [x] **Separate adjacent PDF results and align both guides on ties.** [Chrome comparison](DEVELOPMENT.md#horizontal-pdf-feedback-and-ties) confirmed that the old saved markers covered tie continuations without adding misses. Checked red and green results and improved fullscreen icon visibility.
+- [x] **Follow automatic PDF matches and tied notes with the vertical cursor.** [Chrome checks](DEVELOPMENT.md#automatic-vertical-pdf-cursor) cover saved and automatic positions, ties without new attacks, pauses and rests.
+- [x] **Align PDF marker actions and keep unavailable menu labels readable in dark mode.** [Menu regression](../tests/menu-appearance-browser.cjs) covers the toolbar, nested menus, library actions and the PDF layout from 320 to 1440 px.
+- [ ] **Verify on hardware.** Check the automatic cursor on a touch tablet with a MIDI piano, including a tie at a page break or repeat. Browser checks used simulated input.
+
+- [x] **Check the automatic PDF beat line without cursor setup.** [Chrome results](DEVELOPMENT.md#automatic-pdf-beat-line) cover the active border at four widths, hidden notes in measure 26, manual corrections and reopening saved positions.
+
+- [x] **Check cursor matches by pitch and timing and recover omitted Audiveris measures.** [Clair de Lune results and limits](DEVELOPMENT.md#pitch-and-timing-checks-for-pdf-cursors) include both setup paths and the effect of the final PDF check.
+
+- [x] **Place vertical cursor marks from MusicXML or manually without Audiveris.** [Browser checks and remaining hardware checks](DEVELOPMENT.md#vertical-cursor-without-audiveris) cover review, partial saves, playback and the limits of automatic matches.
+- [x] **LAN integration of 1.62-rc.1.** [Signed-in Chrome checks](../tests/self-hosted-browser.cjs) covered Listen, loop and hand assignment restore, offline retry and PDF visibility after reopening. [Fullscreen checks](../tests/fullscreen-practice-browser.cjs) covered floating Pause and Exit on desktop and simulated tablet profiles. Physical device checks remain open.
 
 - [x] **LAN practice review.** [Signed-in Chrome checks](../tests/self-hosted-browser.cjs) verified that temporary review ranges leave Resume and library backups unchanged, saved loops restore to the account, and Progress survives a connection interruption. Physical iPad and Casio checks remain open below.
 
@@ -42,6 +155,7 @@ The previously reproduced runtime defects FIX-001–FIX-007 have implementations
 
 ## Things still to test or investigate
 
+- [ ] Try automatic PDF placement on another matching MIDI arrangement and a scanned edition with uneven print. Check saved corrections, dashed gaps and paused mistakes on a tablet. Confirm the updated Practice and Settings menus with a physical keyboard and LEDs, then check a fresh Audiveris conversion. [December 14 checks](DEVELOPMENT.md#pdf-placement-and-menu-checks)
 - [ ] **Self-hosting device acceptance.** Verify LAN HTTPS, cookie and upload handling, direct Casio USB MIDI, and practice modes in MIDIWeb on the actual iPad. Open a fresh MIDIWeb tab, expand the score, and try the toolbar in portrait and landscape. Repeat with MIDIWeb's own fullscreen enabled and record the MIDIWeb version if taps still fail. In Safari, try the same toolbar and Full Screen on Play. [Compatibility checklist](IPAD_SETUP.md) · [Fullscreen browser checks](DEVELOPMENT.md#fullscreen-practice-checks)
 
 - Check the [PDF beat guide](COMPANION_PDF.md#beat-guide-trial-and-guitar-trainer-handoff) on physical piano. Try the [spacing choices](COMPANION_PDF.md#space-above-the-staff) at your usual playing zoom.
@@ -79,7 +193,7 @@ The previously reproduced runtime defects FIX-001–FIX-007 have implementations
 
 - [x] **Review a whole PDF scan at once.** Numbered boxes appear across all printed pages before saving. A single acceptance saves the draft, including optional page corrections. [Workflow](COMPANION_PDF.md#correct-the-printed-boxes)
 
-- [x] **Forget markings for one score/PDF pair.** The PDF menu clears the active pair’s boxes and repeat overrides and reopens the marking editor. [Workflow](COMPANION_PDF.md) · [Regression checks](DEVELOPMENT.md#companion-pdf-checks)
+- [x] **Reset all PDF markings for one score/PDF pair.** The PDF menu clears the active pair’s boxes, note positions and repeat overrides and leaves **Mark measures** available in the open menu. [Workflow](COMPANION_PDF.md) · [Regression checks](DEVELOPMENT.md#companion-pdf-checks)
 - [x] **Full-height companion PDF reader.** The view switch stays beside Scores. Page navigation, marking and repeat-visit selection are in Scores → PDF. [Reader workflow](COMPANION_PDF.md) · [Desktop and phone layout checks](DEVELOPMENT.md#companion-pdf-checks)
 - [x] **Companion PDF with digital score.** Local MuseScore PDF/MIDI and MusicXML regression covers paired staves, a resting hand, editable boxes, range and single-visit corrections, an unmapped passage, second-pass seeking, loops and Wait grading. [Acceptance procedure](DEVELOPMENT.md#companion-pdf-checks)
 - [ ] **Owner acceptance.** Try a publisher's piano part with printed first and second endings and an imperfect scan. Check touch editing on iPad and play with physical MIDI. Review the extra suggested box in the three-measure Guitar Pro smoke fixture. [Observed results](DEVELOPMENT.md#companion-pdf-checks)
@@ -106,7 +220,7 @@ Reproduce the relevant case before deciding on a fix. The [October 20 review](CO
 - [x] **Preserve authored rows at the selected note spacing.** Center short systems and follow overflowing systems by measure. Scores without internal break marks use Auto-fit. [Browser checks](DEVELOPMENT.md#notation-layout-checks)
 - [x] **Single-line notation and note spacing.** Chrome checked barline turns in all three practice modes, manual panning, repeats, a one-bar loop and spacing at the same zoom. [Notation layout checks](DEVELOPMENT.md#notation-layout-checks)
 
-- [ ] **Feedback notehead comparison acceptance.** The owner reports occasional red/green markers over nearby dots; that exact case has not been reproduced. Debug now compares the unchanged production resolver with indexed rendered noteheads. The isolated preview reproduced a 29.91-SVG-unit disagreement in bundled Waltz in A Minor, app measure 13. Mozart K.397 and Chopin Op. 9 No. 2 match the previous build across the protected passages and layouts in the [feedback retest](DEVELOPMENT.md#feedback-on-retest). Review the reported overlap and the Waltz disagreement before proposing a production resolver change. A difference is diagnostic evidence, not an automatically confirmed defect; fixed-size marker overlap is a separate possibility. See [comparison semantics](RENDERING_AND_TRANSPOSE.md#observational-notehead-comparison) and [validation](DEVELOPMENT.md#feedback-comparison-checks).
+- [ ] **Feedback notehead comparison acceptance.** The owner reports occasional markers on dots or accents, illustrated by a measure 60 screenshot. The cause remains unverified. Review the reported overlap and the [Feedback noteheads measure 2 comparison](DEVELOPMENT.md#demo-and-diagnostic-fixtures). Use the historical *Waltz in A Minor* measure 13 disagreement if the original is available before changing production placement. Distinguish misplaced centers from marker overlap. [Evidence and post-release plan](FEEDBACK_AND_OSMD_PLAN.md#what-prompted-the-work) · [Comparison checks](DEVELOPMENT.md#feedback-comparison-checks)
 
 - [ ] **INV-005 — Physical smaller-keyboard acceptance.** All eight existing ranges now have isolated endpoint/input/LED tests; current-event expansion/shrink defects were reproduced and fixed. Compare a real smaller device's MIDI endpoints with the [documented ranges](MIDI_AUDIO_LED.md#virtual-input-and-playable-range). Physical smaller-keyboard/WLED acceptance remains unperformed; the owner's 88-key A–C instrument fits the full-range model. Endpoint learning/custom ranges remain optional pending a concrete mismatch, not a required new control.
 - [ ] **INV-006 — MIDI connection changes.** Simulated switches, disconnects, reconnects, overlapping pitches and release to the original output passed in [Chrome](../tests/live-input-browser.cjs). Repeat with hardware, including legitimate input near echoed output.
@@ -122,7 +236,7 @@ Each item consolidates checks previously repeated under several updates. Prior p
 
 - [ ] **WLED palette acceptance on the strip.** Try default and custom hand, black-key, active, wrong and calibration colors on physical hardware. Compare expected and future notes at normal viewing distance and brightness, especially dim future tints. Browser frame checks cover the editor, reset and saved settings. Physical HTTP/DDP output and shade acceptance remain pending. [Behavior](MIDI_AUDIO_LED.md#optional-black-key-colors) · [Validation](DEVELOPMENT.md#black-key-led-color-checks)
 
-- [ ] **Expressive playback acceptance.** Staccato, ordinary accents, fixed dynamics and source-corrected crescendos/diminuendos are implemented under the existing default-off option. Resolver/integration tests, 82 source-parser and 77 loader checks, 1,239 browser checks and 20 real-sample audio checks passed; see [source recovery validation](DEVELOPMENT.md#source-hairpin-boundary-checks). The owner confirmed audible staccato, `pp` and return to forte in Chopin's Nocturne Op. 9 No. 2. After the requested accent increase to +24 (G5 80 versus nearby 56, approximately 3.10 dB with the current sampler), the owner tentatively reported more noticeable accents but remained unsure about crescendos. This strength is an app tuning convention. The new bundled [comparison demo](MIDI_AUDIO_LED.md#expression-comparison-demo) has explicit pp→f→pp targets and passed 897 captured-output browser checks; successive targetless ramps are bounded and repeated playback does not accumulate extra changes ([evidence](DEVELOPMENT.md#expressive-comparison-demo-checks)). Pending: listening acceptance of the demo's ramps and accents, physical MIDI/VST response, broader score/release balance, and ambiguous staff/voice dynamic scope. These are unverified acceptance checks. Pedal, rubato and advanced articulation remain outside this feature.
+- [ ] **Expressive playback acceptance.** [Automated checks](DEVELOPMENT.md#basic-expression-checks) cover staccato, accents, fixed dynamics and hairpins. Confirm the [demo ramps](MIDI_AUDIO_LED.md#expression-comparison-demo), note lengths and balance through your usual piano and MIDI or virtual instrument output. Complex scores may still have ambiguous staff or voice markings. Pedal, rubato and advanced articulations remain outside this feature.
 
 - [ ] **Playback and feedback (FIX-003/FIX-004 and later regression acceptance).** Real-score loop count-in, final-note sustain, early-input chords, rests/hidden notes, long ties, repeats/endings, and pause/restart/load during count-in; measured metronome synchronization and physical MIDI/audio/LED cleanup. Include original MXL and protected side-shifted chord, ornament, lead-in and complex clef-change geometry cases (including real C/octave/transposing-instrument clefs). Simple-score browser tests and mocked regressions have passed; use [practice](PRACTICE_ENGINE.md) and [rendering](RENDERING_AND_TRANSPOSE.md) guidance for the remaining cases.
 - [ ] **Transformed scores (FIX-005 acceptance).** Physical playback/listening and an end-to-end transpose → save → reopen → hand assignment → loop test. Existing pitch regressions and OSMD/virtual-input checks are recorded in the [transpose update](CHANGELOG.md#2026-10-20-enharmonic-transpose-octaves-no-application-release).
@@ -140,15 +254,21 @@ These are maintenance or product recommendations, not confirmed runtime failures
 
 - [ ] **Large library reads.** Opening Scores still reads and sorts all records. First search extracts embedded titles. Profile large MXL collections before considering a separate metadata index or a storage migration. [Local measurements](DEVELOPMENT.md#startup-and-large-library-checks)
 
-- [ ] **Regression fixtures and remaining coverage (ENG-001/ENG-002).** Expand timing-math coverage and add redistributable MusicXML fixtures for repeats/endings, one-hand gaps, reused part voice IDs/cross-staff voices, hidden notes, unisons, clef changes, dots and long ties. The original request to establish focused regressions is fulfilled for loop gating, callback ownership, transpose octaves and server handling; see [existing checks](DEVELOPMENT.md#checks-available-today).
+- [ ] **Regression fixtures and remaining coverage (ENG-001/ENG-002).** Expand timing-math coverage and add redistributable MusicXML fixtures for repeats/endings, one-hand gaps, hidden notes, unisons, clef changes, dots and long ties. The [voice fill duet](../tests/voice-fill-browser.cjs) now covers cross-staff voices and reused part voice IDs. The original request to establish focused regressions is fulfilled for loop gating, callback ownership, transpose octaves and server handling; see [existing checks](DEVELOPMENT.md#checks-available-today).
 - [ ] **MIDI helper consolidation (ENG-003).** Consider removing duplicate global output helpers after channel, velocity, echo, routing and note-off coverage protects their behavior.
-- [ ] **Diagnostic cleanup (ENG-004).** Correct misleading success-at-error-level logging; review the apparently unused synth-cleanup reference, legacy help fragments and stale comments before removing anything.
-- [ ] **Vendor inventory (ENG-005).** Record bundled versions, sources, modifications and referenced notice files before vendor updates. The historical packaging observation is not a legal-compliance determination.
+- [ ] **Diagnostic cleanup (ENG-004).** Correct misleading success-at-error-level logging and review legacy help fragments and stale comments. The unused synth cleanup function was removed with Simple synth.
+- [x] **Vendor inventory (ENG-005).** Recorded [bundled versions, source comparisons and notices](VENDOR_INVENTORY.md). Distribution review is tracked [before release](#before-the-next-release).
 - [ ] **Helper version guidance (ENG-006).** Reconcile package/runtime version reporting and document app versus helper/protocol version policy.
 
 Maintenance evidence: [review recommendations](CODE_REVIEW_2026-10-20.md#maintenance-recommendations). Longer-term scales, triads, arpeggios, chord progressions and bundled desktop runtimes remain [unapproved product ideas](PROJECT_CONTEXT.md#future-ideas-not-implementation-requests).
 
 ## Completed or superseded work
+
+- [x] Match Guitar Trainer’s PDF action order. Keep measure setup visible, flatten scan commands and return to reading on reset. [Controls and persistence](DEVELOPMENT.md#pdf-placement-and-menu-checks)
+
+- [x] Put both clear actions and the full reset directly in the PDF menu. Keep page selection in the marking toolbar and explain automatic beat markers briefly after setup. [Menu checks](DEVELOPMENT.md#pdf-placement-and-menu-checks)
+
+- [x] Offer automatic and manual note placement for every playable format, label PDF grading feedback and expose the scan tools directly. Reorganize Practice, Audio / Routing, Settings, Tempo and library actions. [Coverage](DEVELOPMENT.md#pdf-placement-and-menu-checks)
 
 - Verified [signed-in PDF markers](SERVER_STORAGE.md) after clearing measure boxes and reopening a score in Chrome. The server regression checks invalid positions and backup restoration. Chrome also passed the companion PDF view switch at widths from 320 to 1280 pixels after the hover movement was removed. [PDF checks](DEVELOPMENT.md#companion-pdf-checks)
 - **[Start screen](UI_CONTROLS.md#menu-organization-and-status).** Placed the Guitar Trainer Studio link below the file formats with a short note about stringed instruments and multimedia sync. Checked its new-tab target in Chrome at 320, 390 and 1280 px.

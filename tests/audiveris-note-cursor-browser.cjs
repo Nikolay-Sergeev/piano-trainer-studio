@@ -33,15 +33,20 @@ async function main() {
     assert.equal(new Set(Object.values(boxes).map(b=>b.page)).size,6);
     await page.locator('#mode-wait').evaluate(r=>r.click());
     await page.locator('#btn-play').click();
-    const cursor=page.locator('.pdf-box.current .active-event[data-printed-position]');
-    await cursor.waitFor();
-    const position=()=>cursor.evaluate(mark=>{
+    const selector='.pdf-box.current .active-event[data-printed-position]';
+    const cursor=page.locator(selector);
+    // Realtime can turn a previously located cursor into a feedback strip
+    // between Playwright calls. Locate and measure it in the same frame.
+    const position=async()=> (await page.waitForFunction(selector=>{
+      const mark=document.querySelector(selector);
+      if (!mark) return false;
       const rect=mark.getBoundingClientRect(), box=mark.parentElement.getBoundingClientRect();
       const paint=getComputedStyle(mark,'::after');
-      return {x:rect.left, column:(rect.left-box.left)/box.width, measure:mark.parentElement.dataset.measure,
+      const x=rect.left+parseFloat(paint.left);
+      return {x, column:(x-box.left)/box.width, measure:mark.parentElement.dataset.measure,
         inside:rect.top>=box.top && rect.bottom<=box.bottom && rect.height>box.height*.8,
         visible:paint.content!=='none' && parseFloat(paint.width)>0 && paint.backgroundColor!=='rgba(0, 0, 0, 0)'};
-    });
+    },selector)).jsonValue();
     const first=await position();
     assert(first.inside && first.visible);
     assert(Math.abs(first.column-boxes[first.measure].highlights.points[0].x)<.01);
@@ -52,7 +57,7 @@ async function main() {
     });
     await page.waitForFunction(x=>{
       const next=document.querySelector('.pdf-box.current .active-event[data-printed-position]');
-      return next && next.getBoundingClientRect().left>x+1;
+      return next && next.getBoundingClientRect().left+parseFloat(getComputedStyle(next,'::after').left)>x+1;
     },first.x);
     const second=await position();
     assert(second.inside && second.visible && first.measure===second.measure);
@@ -74,7 +79,6 @@ async function main() {
     await page.setViewportSize({width:390,height:844});
     await page.locator('#mode-realtime').evaluate(r=>r.click());
     await page.locator('#btn-play').click();
-    await cursor.waitFor();
     const reopened=await position();
     assert(reopened.inside && reopened.visible);
     console.log('Verified six pages, two note positions in measure '+first.measure+' and the cursor after library reopen.');

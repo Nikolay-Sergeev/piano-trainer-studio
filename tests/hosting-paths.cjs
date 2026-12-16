@@ -19,21 +19,20 @@ const vendors = ['assets/js/Tone.js', 'assets/js/opensheetmusicdisplay.min.js'];
 const app = [
     'server-api', 'storage', 'trainer-state', 'transpose/transpose-engine', 'transpose/transpose-ui',
     'toolbar-ui', 'content-fingerprint', 'library-pdf', 'score-library', 'server-library', 'scores-ui', 'led', 'midi',
-    'gpx-pickup', 'midi-import', 'feedback-engine', 'feedback-debug', 'trainer-timing',
-    'hand-assignment', 'score-expression-source', 'score-expression', 'speed-trainer',
-    'practice-history', 'practice-transfer', 'server-practice',
-    'trainer-core', 'numeric-controls', 'appearance', 'practice-ui', 'studio'
+    'gpx-pickup', 'midi-import', 'score-ties', 'score-ornaments', 'feedback-engine', 'feedback-debug', 'trainer-timing',
+    'hand-assignment', 'hand-preview-notes', 'hand-preview', 'instrument-visibility', 'score-expression-source', 'score-expression', 'speed-trainer',
+    'practice-history', 'practice-transfer', 'server-practice', 'salamander-piano', 'trainer-core', 'numeric-controls', 'appearance', 'practice-ui', 'studio'
 ].map(name => 'js/' + name + '.js');
 const turn = () => new Promise(resolve => setImmediate(resolve));
 
 async function checkBoot(href, options = {}) {
     const {body = {}, expected = release, failure, streaming, vendorLast, failAsset} = options;
-    const window = {}, requests = [], nodes = [], listeners = [], errors = [];
+    const window = {}, requests = [], nodes = [], listeners = [], errors = [], moduleSetup = [];
     const status = {textContent: 'Loading', remove() { this.removed = true; }};
     let starting = true, timeout, settled = false;
     const document = {
         baseURI: href, readyState: streaming ? 'loading' : 'complete',
-        head: {appendChild(node) { nodes.push(node); }},
+        head: {appendChild(node) { nodes.push(node); }, append(node) { moduleSetup.push(node); }},
         createElement: tag => ({tag, async: true}),
         addEventListener(name, fn) { assert.equal(name, 'readystatechange'); listeners.push(fn); },
         getElementById: id => id === 'startup-status' && document.readyState !== 'loading' ? status : null,
@@ -68,11 +67,26 @@ async function checkBoot(href, options = {}) {
     assert.equal(window.__PT_ASSET_VERSION__, expected);
     if (expected !== release) assert.equal(window.__PT_APP_MANIFEST__.version, body.version);
 
-    const asset = file => new URL(file + '?v=' + encodeURIComponent(expected), href).href;
+    const [map, preload] = moduleSetup;
+    assert.equal(map.type, 'importmap');
+    assert.equal(preload.rel, 'modulepreload');
+    const revision = new URL(preload.href, href).searchParams.get('rev');
+    assert(revision, 'Same-version deployments need a cache key separate from the displayed version');
+    const asset = file => new URL(file + '?v=' + encodeURIComponent(expected) + '&rev=' + revision, href).href;
+    assert.equal(new URL(preload.href, href).href, asset('js/pdf-companion.js'));
+    const {imports} = JSON.parse(map.textContent);
+    // New reader imports should fail this check until they share the same cache key.
+    const pending = new Set(['pdf-companion.js','toolbar-ui.js']);
+    for (const name of pending) {
+        for (const [, file] of read('js/' + name).matchAll(/(?:from\s+|import\()['"]\.\/([\w.-]+\.js)['"]/g)) {
+            assert.equal(new URL(imports['./js/' + file],href).href,asset('js/' + file),file);
+            pending.add(file);
+        }
+    }
     const scripts = () => nodes.filter(el => el.tag === 'script');
     const sources = () => scripts().map(el => new URL(el.src, href).href);
     const styles = nodes.filter(el => el.rel === 'stylesheet');
-    assert.deepEqual(styles.map(el => new URL(el.href, href).href), [asset('style.css')]);
+    assert.deepEqual(styles.map(el => new URL(el.href, href).href), [asset('style.css'), asset('assets/toolbar.css')]);
     assert.deepEqual(sources(), vendors.map(asset));
     const [tone, osmd] = scripts();
     tone.onload();
@@ -80,6 +94,7 @@ async function checkBoot(href, options = {}) {
     else if (!vendorLast) osmd.onload();
     await turn();
     assert.equal(scripts().length, vendors.length, 'Wait for CSS before measuring controls');
+    styles[1].onload();
     if (failAsset === 'css') styles[0].onerror();
     else styles[0].onload();
     if (streaming) {
@@ -110,7 +125,7 @@ async function checkBoot(href, options = {}) {
             await turn();
             const pdf = scripts().at(-1);
             assert.equal(pdf.type, 'module');
-            assert.equal(new URL(pdf.src, href).href, new URL('js/pdf-companion.js', href).href);
+            assert.equal(pdf.src, preload.href);
             assert(!settled && starting && !status.removed, 'App stays covered until PDF is ready');
             if (failAsset === 'pdf') pdf.onerror();
             else pdf.onload();

@@ -45,6 +45,11 @@ async function checkProfile(browser, device) {
             name: 'fullscreen-practice.musicxml', mimeType: 'application/xml', buffer: Buffer.from(score)
         });
         await page.waitForFunction(() => hasPlayableScore && !activeScoreLoads);
+        const idle = await enter.evaluate(button=>{
+            const css = getComputedStyle(button);
+            return [Number(css.opacity),css.backgroundColor,css.borderTopColor,css.borderTopWidth,css.borderTopStyle];
+        });
+        assert.deepEqual(idle,[.75,'rgba(255, 255, 255, 0.16)','rgba(22, 78, 124, 0.56)','1px','solid']);
         await activate(enter);
         await exit.waitFor();
         assert.equal(await native(), !touch);
@@ -86,12 +91,18 @@ async function checkProfile(browser, device) {
         await enter.waitFor();
         assert.equal(await native(), false);
 
-        await activate(page.locator('#btn-more'));
-        await activate(page.locator('#btn-more-display'));
+        await activate(page.locator('#btn-display'));
+        await page.getByRole('checkbox', { name: 'Hide toolbar during playback' }).check();
         await page.getByRole('checkbox', { name: 'Full Screen on Play' }).check();
         await activate(play);
         await exit.waitFor();
         assert.equal(await native(), !touch);
+        const pause = page.locator('#btn-floating-pause');
+        await pause.waitFor();
+        assert(await toolbar.isHidden());
+        if (device.startsWith('midiweb')) assert((await pause.boundingBox()).y >= 64);
+        await activate(pause);
+        assert(await toolbar.isVisible() && await pause.isHidden() && await exit.isVisible());
         await activate(reset);
         await activate(exit);
         await enter.waitFor();

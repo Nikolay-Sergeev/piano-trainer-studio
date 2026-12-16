@@ -6,11 +6,13 @@ Sources: [midi.js](../js/midi.js), audio/input/preview functions in [trainer-cor
 
 `setupMIDI()` requests Web MIDI and subscribes to connection changes. Settings → MIDI Setup distinguishes an unavailable browser API, a rejected access request and an empty list of inputs. A saved port ID is retained through disconnection. When that port returns, the app binds the current input object, including a replacement with the same ID.
 
+The connection check reads only the last note-on that passed the selected channel and echo filters, after the normal `triggerVirtualKey()` call. Its note, channel and velocity live in memory and reset on a port or channel change. The panel reads existing state every half second while open. An open library or available preference store does not guarantee space for a future save.
+
 Selected channel 0 means Any, otherwise channels are one-based 1–16. Note-On with velocity above zero calls `triggerVirtualKey()` with the original event timestamp and input channel. Note-Off and velocity-zero Note-On call its release path. Other MIDI commands are not practice input. In particular, incoming sustain CC and pitch bend do not implement a pedal-aware grading model here.
 
 The outgoing echo list records status/pitch/velocity for approximately 120 ms and is bounded. Input with exactly matching recent bytes is suppressed to prevent feedback loops. This is a heuristic, not physical-device attribution: legitimate matching input during the window can also be suppressed. Preserve/measure this distinction before tuning the window.
 
-Input changes detach the old handler and release its live notes through the same path. Changing the channel filter releases only excluded channels. The trainer tracks live input channels and virtual keys separately for each pitch, so `pressedKeys` and held feedback remain active until the last source releases. Releasing a monitored note uses its original output and channel. This applies to live playing only. Score playback retains its existing output scheduling.
+Input changes detach the old handler and release its live notes through the same path. Changing the channel filter releases only excluded channels. The trainer tracks live input channels and virtual keys separately for each pitch, so `pressedKeys` and held feedback remain active until the last source releases. Releasing a monitored note uses its original output and channel.
 
 ## Virtual input and playable range
 
@@ -50,13 +52,54 @@ The October 30 checks cover every listed size and real-score size changes; see [
 
 Local and MIDI destinations have independent flags. Wait/Follow controls constrain score-hand playback without rewriting saved output flags. Live MIDI monitoring can double the piano's own sound if both are enabled; this is a routing choice, not grading.
 
-Tone uses locally bundled Salamander samples, preferring OGG when supported and otherwise MP3. Before the full piano has been requested, hovering over or playing a virtual key requests its nearest recorded pitch. The recordings run from A0 to C8 in three-semitone steps. `ensurePianoSamplerLoaded()` shares those same per-pitch requests when a score or instrument monitoring needs the full bank. `ensureLiveAudioReady()` resumes the existing audio context before waiting for samples. Generic gestures and focus recovery can unlock audio without downloading the piano. The optional `lowLatencyPlaybackSynth` is an alternative for score playback in Realtime/Follow. Live monitoring uses the sampler. The `lowLatencyLive` option in `playLocalPianoNote()` affects release and retrigger behavior.
+The bundled Standard piano prefers OGG where supported and otherwise uses MP3. Each root covers a small group of nearby pitches, in three-semitone steps from A0 to C8. A virtual key can request its nearest Standard recording immediately while the selected layered piano prepares. `ensureLiveAudioReady()` resumes the audio context before waiting for samples. Ordinary gestures and focus recovery can unlock audio without loading a piano.
 
-Selecting Follow Me applies a lower Tone look-ahead/update interval/latency profile; selecting another mode restores the captured default profile. The choice is based on mode, including when paused. Changes to context timing can affect metronome and monitoring together.
+**Loading piano sounds…** covers preparation for the first sampled score or monitored MIDI input. Switching scores on the same page reuses the active piano. A new tab or reload rebuilds it when needed. Browser caching depends on the host. The bundled local server uses `no-store` and serves the files from the host computer. [Browser measurements](DEVELOPMENT.md#practice-notice-and-piano-sample-reuse)
+
+Selecting Follow Me applies a lower Tone look-ahead/update interval/latency profile. Selecting another mode restores the captured default profile. The choice is based on mode, including when paused. Changes to context timing can affect metronome and monitoring together.
+
+### Piano quality
+
+Choose **Audio / Routing → Playback sound → Piano quality**. The same piano plays the score and your live keys. The RAM estimate covers the selected piano samples. The browser, score, decoder and any other piano still in memory use additional RAM.
+
+For lower memory use, choose Standard or Enhanced. All available pianos work with [expressive score playback](#optional-expressive-score-playback) turned off. A velocity-sensitive MIDI keyboard can still play different layers.
+
+| Piano | Recorded levels | Approximate sample RAM |
+| --- | ---: | ---: |
+| Standard | 1 | 155 MiB at 48 kHz output |
+| Enhanced (default) | 4 | 189 MiB |
+| Studio (desktop) | 8 | 1.2 GiB |
+| Concert (desktop) | 16 | 2.4 GiB |
+
+Standard and Enhanced take effect automatically. Selecting Studio or Concert shows its RAM estimate and leaves the current piano in use. Click **Apply** to start loading. Once the new piano is ready, the browser saves it. If loading fails, the previous saved choice survives a reload.
+
+On reopening, a saved Studio or Concert waits until the app needs piano audio, even with MIDI monitoring already enabled. Opening a score, enabling monitoring or playing a key can start loading without another **Apply**. A first live key can use Standard while the larger piano loads.
+
+**If memory runs low**, the browser may slow down or close the tab. Reopen the app and choose **Audio / Routing → Playback sound → Reset to Standard** before opening a score or playing a key. This also works during a load. It pauses playback, cancels the switch and saves Standard. Your scores, MIDI routing and other preferences stay intact.
+
+For a keyboard, enable **App Audio → Routing → MIDI In**. Play the same key softly and firmly. With Enhanced, Studio or Concert, the piano changes tone as well as volume. **MIDI In Boost** adjusts monitoring gain after the recording is chosen. MIDI Out keeps its own destination and original velocities. Turn on **Expressive score playback** to hear written dynamics.
+
+The app remembers your choice in `pt_pianoQuality` and includes it in settings backups. New profiles and a settings reset use Enhanced. The previous Simple synth switch is ignored. Older settings keep their sampled piano, including choices saved in `pt_enhancedPianoEnabled`. The former desktop `lossless` option maps to Studio. On a tablet, a desktop-only preference uses Enhanced without overwriting the saved value.
+
+#### How the levels work
+
+Each strike plays one recording. Standard varies gain with velocity. Layered pianos use the following ranges before monitoring boost, then apply the normal gain. Virtual keys and ordinary unmarked score notes use 100. The boundaries affect playback only.
+
+| Piano | Lowest MIDI velocity in each range | Original takes in order |
+| --- | --- | --- |
+| Enhanced | 1, 45, 69, 101 | 3, 7, 11, 15 |
+| Studio | 1, 31, 41, 49, 61, 77, 93, 109 | 1, 3, 5, 7, 9, 11, 13, 15 |
+| Concert | 1, 27, 35, 37, 44, 47, 51, 57, 65, 73, 81, 89, 97, 105, 113, 121 | 1 through 16 |
+
+All three layered pianos share [one set of MP3 recordings](../assets/audio/salamander-studio/SOURCE.md). Each is level matched to its Standard root over the first 300 ms. Enhanced decodes only its four takes at 24 kHz and fades longer tails in memory. Studio and Concert keep the full decay at 48 kHz. Going from Studio to Concert loads just the eight additional takes per pitch. Going back reuses the original eight.
+
+The player loads four files at a time and switches when the new piano is ready. Held keys release on their original sampler. A stale timer or key-up cannot release a newer score attack. Pause and Reset release the current and retiring samplers. If a layered piano fails to load, the previous sound remains available. Choose **Retry piano sounds** to try again. [Measurements and tests](DEVELOPMENT.md#piano-quality-checks)
 
 ### Optional expressive score playback
 
-**More → Audio / Routing → Expressive score playback** is off by default. Its boolean preference `pt_expressivePlaybackEnabled` participates in settings backup/import/reset; older backups that omit it restore the default off state. Switching it during playback/count-in pauses through the existing output-cleanup path. Mode changes preserve the preference.
+**Audio / Routing → Playback sound → Expressive score playback** starts on for new profiles and after **Reset All Settings**. Turn it off for an even practice track. Changing this option during playback or count-in pauses the score. Mode changes preserve the preference.
+
+The app saves `pt_expressivePlaybackEnabled` in the browser and in settings backups. Existing profiles and imports keep their saved choice. An older profile or backup with no entry keeps expression off. Turning expression off leaves the selected piano and live MIDI touch response available.
 
 `js/score-expression.js` combines parsed OSMD expressions with read-only MusicXML wedge metadata from `js/score-expression-source.js`, without changing notes, engraving, cursor timing or expected-note matching. It supplies output parameters to the existing score-routing path, including deferred Follow Me accompaniment. The same velocities and durations reach App Audio and MIDI Out; live keyboard/virtual input and metronome behavior are unchanged.
 
@@ -64,12 +107,12 @@ Selecting Follow Me applies a lower Tone look-ahead/update interval/latency prof
 - Crescendos/diminuendos linearly interpolate velocity by score position for each new note attack. The first own-staff fixed dynamic strictly after the start becomes the target when it falls within or at the end of the span and agrees with the indicated direction; the ramp ends at that mark. Otherwise the endpoint changes by 16 velocity units, bounded to 28–124. The ending level persists until another expression on that staff takes over. New overlapping spans start from the current interpolated level; the latest start takes priority. Fixed markings take effect at their own positions even when they conflict with an earlier ramp's direction. Sustaining notes are not continuously amplified or retriggered.
 - Untied staccato notes sound for 50% of their musical duration instead of the existing 90%. Tied notes retain combined sustain; a staccato marking on a tied note does not shorten it. Rhythmic advancement, feedback/LED sustain timing and tie-continuation exclusions retain their existing rules.
 - Grading uses the existing expected-event/pitch rules, independently of the output gate. A staccato sound ending does not close the input window; Realtime retains its normal event boundary, while Wait/Follow retain their required-note progression. Played hold duration and velocity are not expression-grading criteria: a staccato marking does not require an earlier release, and dynamics/accents do not require harder or softer playing. See [grading regression evidence](DEVELOPMENT.md#expression-grading-checks).
-- For sampled staccato attacks, Tone captures an 80 ms release envelope and the shared one-second default is immediately restored. No samples are added or replaced. Ordinary/live attacks keep the existing envelope; the experimental simple synth keeps its own envelope and receives the expressive duration/velocity.
+- For sampled staccato attacks, Tone captures an 80 ms release envelope and the shared one-second default is immediately restored. No samples are added or replaced. Ordinary/live attacks keep the existing envelope.
 - With expression enabled, simultaneous requests for the same MIDI pitch share the longest duration and strongest velocity on each destination. A shared pitch uses the short release only when every contributing request is staccato, so a staccato voice cannot cut an ordinary unison short. Immediate/deferred phases and local/MIDI destinations are kept separate. Source notes, individual feedback anchors and disabled playback are unchanged; this does not redesign overlapping-pitch lifetimes across different score events.
 - The latest expression on a note's source staff takes priority. Before that staff's first fixed marking or gradual-dynamic start, it inherits the latest unambiguous expression level from the same instrument. This accommodates common piano files with markings on only one staff without overriding explicit independent staff dynamics. Parsed staff placement does not fully specify every author's intended voice/part scope; this is a basic playback convention, not full notation interpretation.
 - Dynamics are queried by source position rather than playback history, including seeks and repeats. Cached metadata belongs to each loaded OSMD sheet; rebinding clears its previous source and resolver caches. Valid score-partwise source parts supply wedge start/stop positions from the MusicXML stream, mapped by part ID, staff identity and measure ordinal onto OSMD measure starts. Divisions, note durations, backup and forward determine only this expression clock; grace notes and additional chord tones do not advance it. Wedge numbers pair starts/stops within a part, with the starting staff retaining ownership. Only offsets marked `sound="yes"` affect playback, following the [MusicXML offset rule](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/offset/); graphical placement never moves the playback boundary.
 - Source wedge metadata replaces parsed wedges for each valid mapped part, recovering boundaries that OSMD shortened or collapsed. Missing, unsupported, malformed or ambiguous source parts retain the OSMD fallback; other valid parts remain usable. Text `cresc.`/`dim.` stays on OSMD's parsed spans, which may be auto-closed at score end. Fallback spans retain parsed ending offsets, and missing, invalid or nonpositive spans are ignored. The source parser never adds required notes or changes grace/cue-note matching. See [loading and source identity](SCORES_AND_STORAGE.md#import-paths-and-source-identity).
-- Compound dynamics (`sfz`, `fp`), pedal, rubato, fermatas and other articulations are outside this feature. Sample velocity changes gain; the current sampler has no velocity-layer switching, and no additional samples are required for gradual dynamics.
+- Compound dynamics (`sfz`, `fp`), pedal, rubato, fermatas and other articulations are outside this feature. Standard changes gain with velocity. Enhanced, Studio and Concert also select a different take when a new attack crosses a layer boundary.
 
 Validation and remaining listening/device acceptance are recorded in [Development](DEVELOPMENT.md#basic-expression-checks) and [TODO](TODO.md).
 
@@ -77,7 +120,7 @@ Input boost affects local MIDI monitoring velocity. MIDI output volume is CC11 e
 
 Saved MIDI output restoration applies the current CC11 expression level after selecting the available destination. Preference initialization runs before asynchronous WebMIDI access, so its earlier volume update alone cannot initialize a device. Restoration now sends the level on startup and device repopulation/reconnection; manual output/channel changes retain their existing sends. Missing/disconnected/None outputs receive no message, and restoring only an LED destination does not send playback expression. See `tests/midi-output-init.cjs` and the [issue #17 change record](CHANGELOG.md#2026-10-20-saved-midi-output-volume-initialization-no-application-release). Physical loudness remains device-dependent and needs acceptance separately from captured MIDI bytes.
 
-Pause/reset attempts local release-all and MIDI CC64=0, CC123=0, and CC120=0. Scheduled score MIDI note-offs and sampled-score releases are now run-owned and cancelled on stop, preventing a previous run from releasing the next run's repeated pitch. Short channel-10 metronome note-offs still complete against their captured output to release clicks. See [playback lifecycle](PRACTICE_ENGINE.md#stopreset-boundaries-and-verification). Output-device/channel changes during a scheduled note still need acceptance checks on the old and new destinations.
+Pause/reset attempts local release-all and MIDI CC64=0, CC123=0, and CC120=0. Scheduled score MIDI note-offs and sampled-score releases are now run-owned and cancelled on stop, preventing a previous run from releasing the next run's repeated pitch. Short channel-10 metronome note-offs still complete against their captured output to release clicks. See [playback lifecycle](PRACTICE_ENGINE.md#stopreset-boundaries-and-verification). Scheduled score notes retain the original port and channel until their release. When the route changes, Pause and Reset also release pending notes on earlier destinations. [Simulated output tests](DEVELOPMENT.md#simulated-devices-and-final-measures) cover these transitions. Physical devices still need a listening check.
 
 `getSelectedMidiOutOutput()`, `sendMidiOutNoteOn()`, and `sendMidiOutNoteOff()` are declared in both `midi.js` and the later core script. Classic-script load order means the core declarations win at runtime. Consolidating them requires deliberate comparison of velocity/channel/echo behavior, not deleting a seemingly unused duplicate blindly.
 
@@ -94,11 +137,13 @@ Open **Scores → Demo Scores → Expressive Playback Demo**. This original CC0 
 
 Explicit starting and ending levels make the ramps unambiguous and much larger than the modest targetless default. There are no articulations within the ramp sections and no sustained melody covering them. Expression off uses velocity 100 and the ordinary gate throughout.
 
+To compare pianos, leave expression on. Replay measures 5–8 at the same volume, first with Standard and then with Enhanced, Studio or Concert once the selected piano is ready. Listen for the change in attack and brightness as the repeated C grows louder and then softer.
+
 Separate successive crescendos without ending dynamics do accumulate the chosen +16 steps, bounded at 124; diminuendos are bounded at 28. Written fixed dynamics reset the level. Replaying, seeking or looping the same passage does not add another increase/decrease: the result is determined by source position. The engine retains this modest default; the demo uses written targets for a clear comparison.
 
 ## LED pipeline and mapping
 
-The core computes desired key states; `LedEngine` maps them to an RGB framebuffer and simulator/MIDI/WLED output. Mapping uses MIDI position within the derived player range, optional reverse, rounded LED index, and per-key calibration offsets clamped to strip length. Brightness and future brightness are separate multipliers; current preview depth is one despite legacy depth-2 fields/colors.
+The core computes desired key states. `LedEngine` maps them to an RGB framebuffer used for WLED. The former simulator display is disabled. The [virtual strip test](../tests/wled-practice-browser.cjs) reads the live frame and compares it to outgoing packets. Mapping uses MIDI position within the derived player range, optional reverse, rounded LED index, and per-key calibration offsets clamped to strip length. Brightness and future brightness are separate multipliers. Preview shows one upcoming event.
 
 | State | RGB intent |
 | --- | --- |
@@ -108,7 +153,7 @@ The core computes desired key states; `LedEngine` maps them to an RGB framebuffe
 | Future | Dimmer hand color |
 | Calibration | White |
 
-MIDI light output sends supported expected-hand states through its configured device/channel; it does not reproduce the full WLED RGB palette. Low-velocity mode uses velocity 1 instead of 100. The LED test controller retains a selected test output and active-note set for stop cleanup.
+MIDI lights receive the expected keys as note messages on the selected channel. WLED receives the full RGB palette. Low-velocity mode uses velocity 1 instead of 100. Active lights and the strip test retain the output and channel that received their note-ons. Changing devices or channels releases the old lights before showing the current targets on the new destination.
 
 ### Optional black-key colors
 
@@ -123,6 +168,10 @@ Changes save locally in `pt_ledPalette` and travel with settings export/import. 
 `WLEDController` deduplicates frame signatures, keeps the newest queued frame, schedules flushes by animation frame, handles HTTP/helper timeouts, clears/reconnects the strip, and maintains status. Local `LedEngine.renderOutputs()` is also called continuously by the core's animation-frame loop. Frame deduplication limits network sends; animation-frame invocation does not mean every frame was sent to hardware.
 
 ## Transport contract
+
+Selecting DDP with WLED configured starts the same helper monitor as configuring a controller address. On helper loss check **Active** and **Helper** in LED Setup. HTTP JSON handles subsequent updates. After recovery the helper receives the current frame. Switching to HTTP JSON or disabling WLED stops the periodic helper check. [Simulated loss and recovery](../tests/first-session-browser.cjs)
+
+When switching away from WLED, the browser remembers the old destination, drops queued frames, stops any strip test and waits for outstanding sends before sending black. A failed helper clear falls back to direct HTTP. Re-enabling the same strip during cleanup allows the current keys to repaint. Pause and Reset discard held-key frames. Stop Test restores the current keys after the last test packet finishes. [Browser regression and loopback checks](DEVELOPMENT.md#candidate-checks-on-december-15)
 
 | Path | Implementation |
 | --- | --- |

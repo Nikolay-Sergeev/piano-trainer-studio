@@ -3,7 +3,7 @@ export function mountPdfEditor(view) {
   view.innerHTML = `
           <div id="pdf-tools" class="pdf-tools" hidden>
             <button id="pdf-map" type="button">Done marking</button>
-            <span id="pdf-editor-page"></span>
+            <label>Page <select id="pdf-page"></select></label>
             <span id="pdf-edit" hidden><label><span id="pdf-number-label">Measure</span> <select id="pdf-measure"></select></label>
               <button id="pdf-remove" type="button">Remove box</button>
               <button id="pdf-find" type="button">Find boxes in score</button>
@@ -25,14 +25,21 @@ export function mountPdfEditor(view) {
               <button id="pdf-use" type="button">Use page boxes</button><button id="pdf-cancel" type="button">Cancel</button></span></span>
           </div>
           <dialog id="pdf-cursor-setup" aria-labelledby="pdf-cursor-title">
-            <h2 id="pdf-cursor-title">Precise note cursor</h2>
-            <p>Add an optional vertical line that follows each printed note or chord. The measure box and beat line work without Audiveris.</p>
+            <h2 id="pdf-cursor-title">Note positions</h2>
+            <p id="pdf-cursor-help"></p>
             <button id="pdf-edit-positions" type="button" hidden>Review saved positions</button>
-            <button id="pdf-analyze" type="button">Analyze PDF with Audiveris</button>
+            <div class="pdf-placement-actions">
+              <button id="pdf-from-score" type="button">Find notes automatically</button>
+              <button id="pdf-place-manually" type="button">Place manually…</button>
+            </div>
+            <p id="pdf-cursor-status" role="status" hidden></p>
             <button id="pdf-reuse" type="button" hidden>Use existing scan</button>
-            <button id="pdf-import-positions" type="button">Import Audiveris MXL…</button>
-            <input id="pdf-position-file" type="file" accept=".mxl" hidden>
-            <button id="pdf-clear-notes" type="button" hidden>Clear saved positions…</button>
+            <details id="pdf-scan-tools">
+              <summary>Audiveris options</summary>
+              <button id="pdf-analyze" type="button">Analyze PDF with Audiveris</button>
+              <button id="pdf-import-positions" type="button">Import Audiveris MXL…</button>
+              <input id="pdf-position-file" type="file" accept=".mxl" hidden>
+            </details>
             <button id="pdf-close-setup" type="button">Close</button>
           </dialog>
           <dialog id="pdf-analysis" aria-labelledby="pdf-analysis-heading">
@@ -45,13 +52,19 @@ export function mountPdfEditor(view) {
             <button type="button" data-field="alternate" hidden></button>
             <a data-field="setup" href="README.html#optional-desktop-pdf-analysis" target="_blank" rel="noopener" hidden>Desktop setup instructions</a>
             <a data-field="download" hidden>Save Audiveris MXL</a>
+            <details hidden class="pdf-alternatives">
+              <summary>Other PDF converters</summary>
+              <p>Try <a href="https://pianomi.app/tools/pdf-to-musicxml/" target="_blank" rel="noopener noreferrer">Pianomi</a> for sheet music, <a href="https://musescore.org/" target="_blank" rel="noopener noreferrer">MuseScore Studio</a> for conversion and editing, or <a href="https://tabotter.com/pdf-to-guitar-pro/" target="_blank" rel="noopener noreferrer">TabOtter</a> for guitar TAB.</p>
+              <p>Some services may upload your PDF. Review the result, then open the MusicXML or Guitar Pro file here.</p>
+            </details>
             <button type="button" data-field="cancel">Cancel</button>
           </dialog>
           <dialog id="pdf-highlight-review" aria-labelledby="pdf-highlight-heading">
             <div class="pdf-review-scroll">
               <h2 id="pdf-highlight-heading" tabindex="-1" autofocus>Edit note positions</h2>
+              <p data-field="recognized" hidden></p>
               <p data-field="skipped" hidden></p>
-              <p>Find the selected note or chord in the PDF, then click its printed position. Blue lines mark other attacks.</p>
+              <p><span data-field="summary"></span>Click the printed note or chord to set the cursor. Blue lines mark other attacks.</p>
               <div class="pdf-review-selection">
                 <div class="pdf-review-measures">
                   <label>Measure <select data-field="bar"></select></label>
@@ -63,7 +76,7 @@ export function mountPdfEditor(view) {
                   <button type="button" data-field="missing">Next missing</button>
                 </div>
                 <div class="pdf-review-gaps">
-                  <label title="Go to the next missing position after clicking the PDF or choosing Use suggestion."><input type="checkbox" data-field="auto-next-missing"> Auto-advance on click</label>
+                  <label title="Click a missing note in the PDF or choose Use suggestion. Moving an existing mark keeps it selected."><input type="checkbox" data-field="auto-next-missing"> Auto-advance after filling a gap</label>
                   <label><input type="checkbox" data-field="auto-suggest"> Show suggestions automatically</label>
                 </div>
                 <figure class="pdf-review-reference">
@@ -79,6 +92,7 @@ export function mountPdfEditor(view) {
               <p data-field="status" role="status"></p>
             </div>
             <div class="pdf-review-actions">
+              <div data-field="placed" role="status" hidden></div>
               <div data-field="warning" role="alert" hidden></div>
               <label><input type="checkbox" data-field="enabled"> Show the precise note cursor during practice</label>
               <button type="button" data-field="save">Save positions</button>
@@ -86,6 +100,7 @@ export function mountPdfEditor(view) {
             </div>
           </dialog>
           <details id="pdf-order"><summary>Map repeats and endings</summary>
+            <p id="pdf-target"></p>
             <p>Visits count measures in playback order. Map a range to consecutive printed measures, or choose one visit to correct an ending.</p>
             <div class="pdf-range">
               <label>From visit <select id="pdf-from"></select></label>

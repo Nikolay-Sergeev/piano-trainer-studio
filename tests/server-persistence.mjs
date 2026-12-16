@@ -94,9 +94,12 @@ test('account isolation, exact score and PDF bytes, atomic changes, attempt retr
         const mapping = { hash: pdf.hash, boxes: { 1: { page: 1, x: .1, y: .2, w: .6, h: .1 } }, mapping: [1, 1] };
         const changed = await (await status(await call(`${scorePath}/pdf-mapping`, 'PATCH', mapping), 200)).json();
         assert.deepEqual(changed.pdf.mapping, [1, 1]);
-        const markers = { ...mapping, boxes: {}, noteAnchors: { 1: frame }, showMeasureBoxes: false };
+        const markers = { ...mapping, boxes: {}, noteAnchors: { 1: frame }, showMeasureBoxes: false, showBeatGuide: false, showAutomaticNotes: true };
         const saved = await (await status(await call(`${scorePath}/pdf-mapping`, 'PATCH', markers), 200)).json();
         assert.deepEqual(saved.pdf, { ...scanned, ...markers });
+        for (const key of ['showBeatGuide', 'showAutomaticNotes']) {
+            await status(await call(`${scorePath}/pdf-mapping`, 'PATCH', { ...markers, [key]: 'no' }), 400);
+        }
         for (const highlights of [undefined, { ...guide, points: [{ t: 1, x: null, candidates: [2] }] },
             { ...guide, points: [{ t: 1, x: .5 }, { t: 2, x: .4 }] }, { ...guide, enabled: 'no' }]) {
             await status(await call(`${scorePath}/pdf-mapping`, 'PATCH', { ...markers, noteAnchors: { 1: { ...frame, highlights } } }), 400);

@@ -54,7 +54,10 @@ const version = require('../version.json').version;
         const entry = await result.json();
         await page.locator('#scores-panel .scores-item-button:visible').filter({ hasText: entry.title }).first().click();
         await page.waitForFunction(id => AppState.currentScoreLibraryId === id && !!document.querySelector('#osmd-container svg'), entry.id);
+        await page.locator('[data-piano-mode=listen]').click();
+        assert(await page.evaluate(() => PianoStudio.listening && !AppState.practice.left && !AppState.practice.right));
         await page.locator('[data-piano-mode=wait]').click();
+        assert(!await page.evaluate(() => PianoStudio.listening));
         await page.locator('#btn-play').click();
         await page.waitForFunction(() => AppState.isPlaying && !AppState.countInActive && AppState.expectedNotes.length > 0);
         const grading = await page.evaluate(() => {
@@ -80,7 +83,8 @@ const version = require('../version.json').version;
         await page.setViewportSize({ width: 820, height: 1180 });
         await page.getByRole('button', { name: 'Home', exact: true }).click();
         await page.getByRole('button', { name: 'Resume', exact: true }).click();
-        await page.waitForFunction(id => AppState.currentScoreLibraryId === id && AppState.mode === 'wait', entry.id);
+        await page.waitForFunction(id => !document.body.classList.contains('piano-dashboard') && !activeScoreLoads &&
+            AppState.currentScoreLibraryId === id && AppState.mode === 'wait', entry.id);
         const attempts = await page.evaluate(async () => (await fetch('/api/v1/practice/attempts')).json());
         assert.equal(attempts.filter(attempt => attempt.scoreId === entry.id).length, 1);
 
@@ -106,6 +110,9 @@ const version = require('../version.json').version;
             const candidates = await ScoreLibrary.saveCandidates(source);
             const recent = await ScoreLibrary.getRecentScores(1);
             const key = scoreLoopStorageKey;
+            const handsKey = await HandAssignment.sourceIdentity(source);
+            const hands = { mode: 'staff', staff: { 1: 'right', 2: 'left' }, voice: {}, playAccompaniment: false };
+            appLocalStorage.setItem(handsKey, JSON.stringify(hands));
             if (!setReviewLoop(1, 1)) throw new Error('Review loop unavailable');
             PianoPractice.remember();
             await PianoAPI.flushPreferences();
@@ -114,13 +121,15 @@ const version = require('../version.json').version;
             const loop = backup.practice.loops.find(item => item.scoreId === id);
             document.getElementById('return-review-loop').click();
             appLocalStorage.removeItem(key);
+            appLocalStorage.removeItem(handsKey);
             await PianoAPI.flushPreferences();
             const imported = await ScoreLibrary.importBackup(backup);
             const restored = await PianoAPI.request('preferences');
             return { recent: recent[0]?.id, matching: candidates.matches.some(item => item.id === id),
                 resume: prefs.continuePractice.measureFrom, loop, summary: imported.practice,
-                restored: JSON.parse(restored[key]) };
+                hands, restoredHands: JSON.parse(restored[handsKey]), restored: JSON.parse(restored[key]) };
         }, entry.id);
+        assert.deepEqual(transfer.restoredHands, transfer.hands);
         assert.equal(transfer.recent, entry.id);
         assert(transfer.matching);
         assert.equal(transfer.resume, 2);
@@ -136,7 +145,7 @@ const version = require('../version.json').version;
             const pdf = { hash, fileName: 'Study.pdf', pageCount: 2, boxes: { 1: marker }, mapping: [1, 2, 3] };
             await PianoAPI.request(`scores/${id}/pdf`, { method: 'POST', data: { pdf, data } });
             // Clearing the boxes must leave the independent note positions on the server.
-            await ScoreLibrary.updatePdfMapping(id, hash, {}, pdf.mapping, { noteAnchors: pdf.boxes, showMeasureBoxes: false });
+            await ScoreLibrary.updatePdfMapping(id, hash, {}, pdf.mapping, { noteAnchors: pdf.boxes, showMeasureBoxes: false, showBeatGuide: false, showAutomaticNotes: true });
         }, { id: entry.id, data: pdfData, marker });
         await page.reload();
         await page.getByRole('heading', { name: 'Continue practicing' }).waitFor();
@@ -150,6 +159,8 @@ const version = require('../version.json').version;
         assert.deepEqual(reopened.mapping, [1, 2, 3]);
         assert.deepEqual(reopened.noteAnchors, { 1: marker });
         assert.equal(reopened.showMeasureBoxes, false);
+        assert.equal(reopened.showBeatGuide, false);
+        assert.equal(reopened.showAutomaticNotes, true);
         await openLoopMenu();
         assert.equal(await page.locator('#check-looper').isChecked(), true);
         assert.equal(await page.locator('#val-loop-min').inputValue(), '2');

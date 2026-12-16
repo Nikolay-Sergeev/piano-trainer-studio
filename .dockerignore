@@ -19,3 +19,13 @@
 !package.json
 !package-lock.json
 !service-worker.js
+!docs
+docs/*
+!README.html
+!README.md
+!docs/LED-Setup.html
+!docs/LED-Setup.md
+!docs/COMPANION_PDF.md
+!docs/UI_CONTROLS.md
+!docs/SCORES_AND_STORAGE.md
+!docs/MIDI_AUDIO_LED.md

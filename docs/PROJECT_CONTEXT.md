@@ -10,38 +10,42 @@ The [developer index](README.md) links subsystem guides. The [October 20 review]
 - Repository: https://github.com/ztbishop/piano-trainer-studio
 - Public site: https://www.pianotrainerstudio.com/
 - GitHub Pages address: https://ztbishop.github.io/piano-trainer-studio/
+- The website deploys from `codex/production`. Development continues on `main`. See [website and release controls](DEVELOPMENT.md#version-and-release-policy) before publishing.
 - The user develops in VS Code and uses Live Server for browser/WebMIDI testing.
 - Follow the [commit, push, and LAN deployment policy](../AGENTS.md#commit-push-deploy-and-completion-handoff) for completed updates.
 - Earlier ChatGPT project history was titled **Piano Trainer**. Relevant decisions should be recorded here or in the appropriate current document so new chats do not depend on recovering that history.
 
 ## Implemented capabilities
 
-- Open File and the empty notation pane accept a single digital score or PDF. Opening a PDF offers local Audiveris conversion when available and explains how to attach it to a matching score. [Score opening and replacement](SCORES_AND_STORAGE.md#import-paths-and-source-identity)
+- **Scores → PDF → Add note positions…** becomes **Edit note positions…** after saving. All supported playable formats can try **Find notes automatically** in mapped measures. Review the draft before saving or choose **Place manually…**. **Beat markers & feedback** controls the visible performance history above the music. The precise cursor has its own switch. [Placement guide](COMPANION_PDF.md#place-notes-without-audiveris)
+
+- Open File and the empty notation pane accept one digital score, a PDF or a set of [image pages](COMPANION_PDF.md#photos-and-scans). Opening a PDF offers local Audiveris conversion when available and explains how to attach it to a matching score. [Score opening and replacement](SCORES_AND_STORAGE.md#import-paths-and-source-identity)
 
 - Practice with notation, a mapped companion PDF, or both side by side. The panes have independent zoom and scroll positions and share the piano grading session. Library entries can retain the PDF and markings across reopening and backup restore. [Practice with a companion PDF](COMPANION_PDF.md)
 
 - MusicXML/XML/MXL loading through OSMD; local browser conversion of MIDI, MuseScore, and Guitar Pro formats using bundled webmscore/WASM. Converted files vary in compatibility; MusicXML is preferred.
 - Realtime mode advances at tempo. Wait for Me advances when required notes are satisfied. Follow Me practices one hand with adaptive timing and opposite-hand playback.
-- Direct file, demo and recent-score access on the start screen. Larger libraries show 50 matches per page. The toolbar shows practice status, effective tempo and accuracy, with results and retry for the score or loop.
+- Direct file, demo and recent-score access on the start screen. Larger libraries show 50 matches per page. The toolbar shows practice status, effective tempo and accuracy, with results and Reset for the score or loop.
 - Correct/wrong/missed-note feedback, multitouch virtual input with fit and large key sizes, hand colors and future-note preview.
-- Score tempo changes, tempo scaling, metronome/count-in, MIDI metronome output, measure looping, Realtime loop Speed Trainer, click-to-start navigation, zoom, scrolling, and fullscreen.
-- Sampled local piano audio, optional low-latency playback, MIDI output, input/output channel selection, and separate routing/volume controls.
-- Optional expressive score playback (off by default): staccato, ordinary accents, fixed dynamics and crescendos/diminuendos through existing audio/MIDI routing. Current-source MusicXML supplies hairpin boundaries independently of OSMD engraving; gradual dynamics change successive note velocities, with a modest default when no suitable ending dynamic is present. See [scope and limitations](MIDI_AUDIO_LED.md#optional-expressive-score-playback).
-- Permanent bundled demos, including an eight-measure Expressive Playback Demo with a [listening guide](MIDI_AUDIO_LED.md#expression-comparison-demo); searchable browser library/folders, saved-score downloads, folder exports, bulk import, library backup/restore, settings backup/restore, and key/semitone transposition/reset.
-- Optional LED simulator, WLED HTTP JSON/DDP, MIDI LED devices, strip tests, brightness settings, and calibration.
+- Score tempo changes, tempo scaling, independently saved Play, Resume and Loop count-ins, metronome and MIDI click output, measure looping, Realtime loop Speed Trainer, click-to-start navigation, zoom, scrolling, and fullscreen.
+- [Piano quality](MIDI_AUDIO_LED.md#piano-quality) offers Standard (1 layer), Enhanced (4 layers, default) and, on desktops, Studio (8) and Concert (16). Local audio and MIDI output have separate routing and volume controls.
+- Expressive score playback starts enabled on new profiles. It follows staccato, ordinary accents, fixed dynamics and crescendos or diminuendos through existing audio and MIDI routing. Current-source MusicXML supplies hairpin boundaries independently of OSMD engraving. Gradual dynamics change successive note velocities, with a modest default when no suitable ending dynamic is present. See [scope and limitations](MIDI_AUDIO_LED.md#optional-expressive-score-playback).
+- [Five bundled demos](VENDOR_INVENTORY.md#starter-scores) include Five White Keys for Quick start, a two-hand scale and chord progression in C major, and the Expressive Playback Demo with a [listening guide](MIDI_AUDIO_LED.md#expression-comparison-demo). The browser library supports search, folders, saved-score downloads, folder exports, bulk import, backup/restore and key/semitone transposition/reset.
+- Optional WLED HTTP JSON/DDP, MIDI LED devices, strip tests, brightness settings, and calibration. [Virtual strip checks](DEVELOPMENT.md#simulated-devices-and-final-measures) run without displaying a simulator.
 - Cloudflare Web Analytics and Google Analytics tags in `index.html`. No custom practice-event instrumentation was found in the reviewed application code.
 
 ## Hand assignment decisions
 
-`js/hand-assignment.js` assigns performance roles without changing OSMD engraving:
+`js/hand-assignment.js` assigns performance roles. The [instrument view](UI_CONTROLS.md#display-and-practice-controls) always includes active practice instruments and uses the saved selection for the others.
 
 - Roles: left hand, right hand, accompaniment, or ignore.
 - Staff mode is the default; voice mode permits hands to retain identity across staff crossings.
 - Unmapped/unavailable voices follow staff assignments. Voice IDs are resolved within their instrument/part, not globally.
 - A unique two-staff piano part can be chosen from a multi-part score; otherwise initial assignments use the first two staves. Other staves start as Ignore.
 - Cross-staff suggestions require user selection; the module does not silently switch to voice mode.
+- [Hand preview](UI_CONTROLS.md#hand-preview) is optional. It shows all parts while editing and uses the same assignment rules on a draft. Only Done applies its roles to practice.
 - Assignments persist in localStorage under a content fingerprint, not the filename. Valid canonical XML retains existing keys; failed extraction uses the original source contents with a separate identity and staff-only fallback. No usable source means temporary assignments. Changing source content can produce a different identity; see [storage semantics](SCORES_AND_STORAGE.md#handvoice-roles).
-- Settings backups include hand-assignment entries. Library backup and settings backup serve different purposes.
+- Library backups and folder exports carry saved hand assignments and overrides for the music they contain. Settings backups include all saved assignments. [Transfer rules](SCORES_AND_STORAGE.md#practice-data-in-library-transfers)
 - Assignment changes pause active playback and refresh expected notes, preview state, and visuals.
 
 ## Constraints and limitations
@@ -52,7 +56,7 @@ The [developer index](README.md) links subsystem guides. The [October 20 review]
 - Rendering relies on OSMD/VexFlow internals and stabilized feedback geometry heuristics. See `../AGENTS.md` for strict protections.
 - Regression scripts run individually from `tests/`. The [browser grading benchmark](DEVELOPMENT.md#midi-grading-latency-benchmark) simulates MIDI input, and the [CPU-stall test](DEVELOPMENT.md#timestamped-midi-during-a-cpu-stall) checks delayed delivery. Physical piano response, audible timing and LED output are covered by the [manual regression checklist](DEVELOPMENT.md#manual-regression-checklist).
 - Existing guidance uses MIDIWeb for iPad/iPhone MIDI. The DDP bridge binds to localhost on the computer running it; LAN app hosting does not expose that bridge to another device.
-- Core libraries and samples are bundled, but analytics and the Markdown renderer in `README.html` use external scripts. Do not assume all online/help functionality works offline.
+- Core libraries, all piano sounds and the [guide renderer](DEVELOPMENT.md#player-guides-and-quick-start) are bundled. Local Help and guides work through the launcher without a CDN. Analytics and external links still need internet access.
 - Mode-specific practice/playback hand choices are in-memory; persistent routing flags and score-local assignments are separate. See [Scores and storage](SCORES_AND_STORAGE.md) for actual backup/reset behavior.
 - Smaller keyboard sizes derive symmetric pitch ranges rather than configurable device endpoints. Verify the physical key range before assuming every keyboard with that key count fits the model.
 

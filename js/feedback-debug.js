@@ -32,7 +32,7 @@ window.FeedbackDebug = window.FeedbackDebug || {
             status: 'unavailable', reason: null
         };
         try {
-            if (sourceNote.PrintObject === false || sourceNote.isCueNote || sourceNote.Notehead === 'none' || sourceNote.isRest?.()) {
+            if (isPlaybackOnlyNote(sourceNote) || sourceNote.isRest?.()) {
                 throw Error('non-playable-note');
             }
             if (graphicalNote?.sourceNote !== sourceNote) throw Error('source-identity-mismatch');
@@ -94,8 +94,9 @@ window.FeedbackDebug = window.FeedbackDebug || {
         for (const expected of AppState.expectedNotes || []) {
             for (const source of expected.sourceNotes || []) {
                 // Read the existing cache only. Enabling Debug cannot resolve or replace a production anchor.
-                this.compareNotehead(source, getGraphicalNote(source, expected.mIdx, expected.staffId - 1),
-                    expected.mIdx, expected.staffId - 1, GeometryEngine.noteAnchorCache.get(source));
+                const staffIndex = (expected.sourceStaffIds?.get(source) ?? expected.staffId) - 1;
+                this.compareNotehead(source, getGraphicalNote(source, expected.mIdx, staffIndex),
+                    expected.mIdx, staffIndex, GeometryEngine.noteAnchorCache.get(source));
             }
         }
     },

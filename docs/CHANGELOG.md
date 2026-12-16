@@ -1,5 +1,150 @@
 # Change history and future update records
 
+## 2026-12-16 — LAN build 1.62-rc.1-lan.12
+
+Merged upstream through `fef11d4`. The signed-in library now includes hand assignments in backups and remembers PDF beat guide and automatic note visibility. Fullscreen keeps mode selection, Reset and keyboard controls. When the toolbar is hidden, Pause and Exit stay on the score.
+
+## December 15, 2026 — v1.62-rc.1
+
+The [release candidate](RELEASE_NOTES.md) brings together layered Salamander playback, hand editing, saved practice loops, companion PDFs, the new demo scores and setup improvements since v1.61. The website and candidate ZIP report 1.62-rc.1. GitHub Latest remains on v1.61. [Device checks before stable release](RELEASE_CHECKLIST.md)
+
+## December 15, 2026 — Piano sound choices
+
+Merged Salamander into `main` for the website. The [asset revision](DEVELOPMENT.md#version-and-release-policy) refreshes cached scripts and styles for returning players. GitHub's v1.61 download remains unchanged.
+
+[Piano quality](MIDI_AUDIO_LED.md#piano-quality) offers four bundled pianos. Enhanced is the default. Studio and Concert share recordings on desktop, and the menu shows estimated memory use. [Playback and memory checks](DEVELOPMENT.md#piano-quality-checks)
+
+New profiles and Reset All Settings enable [expressive score playback](MIDI_AUDIO_LED.md#optional-expressive-score-playback). Existing profiles keep their previous expression setting. Removed Simple synth after [testing dense chords](DEVELOPMENT.md#simple-synth-comparison-and-removal). Score playback now uses the selected piano.
+
+## December 15, 2026 — Final measure timing and MIDI destinations
+
+Loops through the last bar use its written duration. Score playback releases each note on its original MIDI destination. Switching LED modes, ports or channels clears the previous MIDI lights and sends current guidance to the selected strip. Added [simulated device and timing checks](DEVELOPMENT.md#simulated-devices-and-final-measures), including a comparison of WLED packets with the shared RGB frame.
+
+## December 15, 2026 — WLED cleanup and PDF matching
+
+Switching away from WLED and resetting with keys held now clear stale lighting. Stopping a strip test waits for late packets. New MIDI imports keep the converter’s page spacing for notation and exclude it from PDF note placement. Existing library entries remain unchanged. [Candidate checks](DEVELOPMENT.md#candidate-checks-on-december-15)
+
+## December 15, 2026 — Musette credits and local Wi-Fi codes
+
+The Musette’s title, notebook, composer and PianoXML credit now fit above the first staff. The [display adjustment](RENDERING_AND_TRANSPOSE.md#ownership-and-redraw-lifecycle) keeps the MXL, saved score identity and relative note and beam positions intact.
+
+The Windows and Mac [Wi-Fi launchers](../README.md#connect-your-tablet) open a local QR page with the address for each network adapter. Help on the host can reopen it. The desktop launcher still opens the trainer directly. Updated the [remaining release checks](RELEASE_CHECKLIST.md).
+
+## December 15, 2026 — Demo scores and webmscore 1.2.1
+
+The [demo library](VENDOR_INVENTORY.md#starter-scores) retains the Musette and Expressive Playback Demo with their original IDs. Fifteen editions with uncertain redistribution terms were removed from the pack. Five White Keys teaches the first four notes in Quick start. C Major Scale and C Major Chords support practice with either hand or both. Saved copies stay in the user’s library. [Demo checks and replacement diagnostic fixtures](DEVELOPMENT.md#demo-and-diagnostic-fixtures)
+
+Switched to the GPLv3 webmscore 1.2.1 core. New MIDI file imports preserve sounding pitch for transposing instruments. Added [source downloads and notices](../assets/vendor/webmscore/SOURCE.md) and a [manual version check](DEVELOPMENT.md#updating-webmscore). OSMD, the practice scheduler, launcher addresses and application version are unchanged. The [player guide](../README.md) explains desktop and tablet addresses, QR sharing and the limits of PDF-only recognition. [Device and release checks](RELEASE_CHECKLIST.md) remain open.
+
+## December 15, 2026 — Release rehearsal
+
+The desktop and Wi-Fi launchers wait for the server to start. A returning browser loads matching versions of the PDF modules. Settings shows a connection check, MIDI and file opening errors offer recovery steps, and changing to DDP starts helper monitoring. Updated the [vendor notices](VENDOR_INVENTORY.md), [test evidence](DEVELOPMENT.md#release-rehearsal), [draft release notes](RELEASE_NOTES.md) and [remaining checks](RELEASE_CHECKLIST.md). The app version remains 1.61.
+
+## December 15, 2026 — Player guides and Quick start
+
+Help now opens the README’s five-step demo. The [player guide](../README.md) and [LED setup](LED-Setup.md) have updated screenshots, a shared local reader, section navigation and phone layouts. Both are available from Help and Settings. [Guide checks](DEVELOPMENT.md#player-guides-and-quick-start) · [Remaining release checks](TODO.md#before-the-next-release)
+
+## December 15, 2026 — Post-release feedback and OSMD plan
+
+Recorded the [investigation plan](FEEDBACK_AND_OSMD_PLAN.md) and [deferred tasks](TODO.md#after-the-next-release). The plan separates renderer evaluation from feedback placement and preserves regression cases for sloping beams, reflow, long sessions and repeat timing. Documentation only. Application behavior, version and bundled OSMD are unchanged.
+
+## December 15, 2026 — Steady metronome
+
+The local click, MIDI click and Tempo pulse continue through held notes, syncopation and rests. The count-in uses the same audio clock as the first played beat and matches the upcoming beat length in Realtime and Follow, including in 6/8. Wait keeps its independent pulse. [Timing checks](DEVELOPMENT.md#metronome-timing)
+
+## December 15, 2026 — Reset hands for a score
+
+**Reset hands** in Preview/Edit restores the original staff roles. **Undo reset** recovers the draft. Choosing **Done** with the reset in place removes the saved assignment so a library backup can restore it. **Overrides → Clear all** still keeps the staff and voice choices. [Restore instructions](SCORES_AND_STORAGE.md#practice-data-in-library-transfers) · [Checks](DEVELOPMENT.md#hand-assignment-backup-checks)
+
+## December 15, 2026 — Hand assignments in library backups
+
+Library backups and folder exports now carry saved hand assignments and their note and measure overrides. Import keeps local assignments intact. **Done** in Preview/Edit briefly confirms a successful save or warns when changes are temporary. [Transfer rules](SCORES_AND_STORAGE.md#practice-data-in-library-transfers) · [Checks](DEVELOPMENT.md#hand-assignment-backup-checks)
+
+## December 15, 2026 — Toolbar and floating Pause
+
+The toolbar opens more tools directly and moves only the ones that no longer fit into **⋯ More**. **Display → Hide toolbar during playback** optionally replaces the toolbar with a floating Pause button while practicing. [Controls](UI_CONTROLS.md#menu-organization-and-status) · [Checks](DEVELOPMENT.md#toolbar-and-floating-pause)
+
+## December 15, 2026 — Note and measure hand overrides
+
+Select a note in **Preview/Edit** to change just that note or its voice in one measure. Amber marks and an **Overrides** list let you locate and clear exceptions. The trainer saves them with score settings and includes them in settings backups. [Controls](UI_CONTROLS.md#hand-preview) · [Checks on both Clair de Lune files](DEVELOPMENT.md#hand-override-checks)
+
+## December 15, 2026 — Hand preview and Display menu
+
+**Practice → Hand assignment → Preview/Edit** lets you inspect the score and edit staff or voice assignments before saving. Select a notehead to reveal its assignment in the bottom panel. PDF-only view temporarily switches to notation. Side-by-side view keeps the printed page for comparison. **More → Display** groups the four checkboxes above expandable **Visible tracks** and **Layout & spacing** sections. [Controls](UI_CONTROLS.md#hand-preview) · [Verification](DEVELOPMENT.md#hand-preview-and-display-checks)
+
+## December 15, 2026 — Shared piano keys and voice suggestions
+
+One press satisfies both hands when they share a key in the same part at the same instant. Each printed note keeps its feedback position. **Use suggested voices** now includes **Fill from staff**, preserves manual assignments and offers **Undo fill** for the extra choices. [Checks on both Clair de Lune editions](DEVELOPMENT.md#clair-de-lune-voice-comparison)
+
+## December 15, 2026 — Cross-staff notice in Practice
+
+An amber dot on **Practice** points to a suggestion above the mode selector. **Use suggested voices** opens the assigned voices for review. Narrow screens show one **App plays** row per mode. [Menu checks and piano cache measurements](DEVELOPMENT.md#practice-notice-and-piano-sample-reuse)
+
+## December 15, 2026 — Hand assignment for crossing voices
+
+**Practice → Hand assignment → Voice** now offers **Fill from staff** and **Undo fill**. The manual action can assign shorter voices and voices that cross too often for the existing Staff suggestion. [Assignment rules](SCORES_AND_STORAGE.md#handvoice-roles) and [Chrome checks](DEVELOPMENT.md#filling-voice-assignments-from-staves)
+
+## December 15, 2026 — Count-in, results and PDF rests
+
+- Tempo remembers Play and Resume independently. Loop Count-in remains in Loop. Each setting applies across songs. Click options work during count-in alone, and keystrokes during the count are ungraded.
+- Reset score and Reset loop use toolbar Reset without starting playback. Saved history remains available.
+- During silence, the PDF follows printed rests or shows a dashed estimate. The cursor moves across a silent bar without creating an extra note or grade. [Replay and test details](DEVELOPMENT.md#count-in-results-and-pdf-rests)
+
+## December 14, 2026 — PDF note placement and clearer menus
+
+- Keep the PDF cursor on a held chord when another voice rests or an ignored part moves. [Clair de Lune checks](DEVELOPMENT.md#pdf-cursor-during-sustained-notes)
+
+- Recognize repeated printing of the same fret number when a guitar PDF draws bold TAB. This helps the automatic guides and note editor place notes. Ordinary piano staves and grading are unchanged. [Checks](DEVELOPMENT.md#overprinted-tab-digits)
+
+- Aligned the PDF menu with Guitar Trainer. **Mark measures** stays visible even during editing. Reset returns to reading mode and keeps the PDF menu open. New pairs still start measure setup. Cleanup and practice score creation are direct actions. Verified reset, cancellation, draft re-entry, library persistence, scanning and menu appearance in isolated Chrome. [Checks](DEVELOPMENT.md#pdf-placement-and-menu-checks)
+
+- Follow-up after owner review. Put **Clear measure boxes…**, **Clear note positions…** and **Reset all PDF markings…** directly under **Scores → PDF**. Keep the page selector in the marking toolbar, move the two marker descriptions into accessible tooltips and introduce automatic beats briefly after the first boxes.
+
+- **Scores → PDF** offers separate automatic and manual placement for mapped measures in all supported playable formats, including converted MIDI. The menu says **Add note positions…** before the first save and **Edit note positions…** afterward. Saved corrections take priority. **Beat markers & feedback** explains live and paused grading marks. Short dashed markers show estimates.
+- Grouped advanced PDF actions and library backup tools. Practice now shows hand choices relevant to the mode, with separate hand assignment and visual feedback sections. Put volume first in Audio / Routing, grouped settings and metronome options, and clarified how to reset a transposition.
+- [Automated evidence and outstanding device checks](DEVELOPMENT.md#pdf-placement-and-menu-checks). No changes to scoring or LED rules.
+
+## December 14, 2026 — Guitar notation and tablature
+
+The automatic PDF guides and note editor can follow guitar notation above TAB. Playing a doubled note once now satisfies both copies in practice. [PDF workflow](COMPANION_PDF.md#place-notes-without-audiveris) and [validation](DEVELOPMENT.md#notation-and-tab-checks)
+
+## December 13, 2026 — Measure-only PDF view
+
+Turn off **Beat line and feedback** and **Precise note cursor** in **Scores → PDF** to keep only the active measure highlighted. The PDF retains its positions and the trainer continues grading. [PDF controls](COMPANION_PDF.md)
+
+## December 13, 2026 — Keyboard shortcuts and Display
+
+Hide the keyboard with **×** beside the keys and restore it with **Show keyboard** near the bottom of the score. **Highlight current measure** moved to **More → Display**. Both settings keep your saved choices. [Controls](UI_CONTROLS.md#display-and-practice-controls)
+
+## December 13, 2026 — Optional ornaments and measure shading
+
+Play or skip grace notes and trill alternations. The trill's main pitch still counts. Practice can shade the current digital measure independently from the cursor. PDF measure boxes have a lighter fill, and **Adjust note positions…** opens optional corrections. [Verification](DEVELOPMENT.md#optional-ornaments-and-measure-shading)
+
+## December 13, 2026 — Hidden notes and ties between voices
+
+Practice skips playback-only pitches, including notes with an explicitly hidden notehead. The trainer follows confirmed ties between voices on the same staff and still grades the new pitches in a mixed chord. The fullscreen button has a thin outline and a translucent center. [Verification](DEVELOPMENT.md#hidden-notes-and-cross-voice-ties)
+
+## December 13, 2026 — Compact PDF feedback markers
+
+The horizontal guide and graded results center on saved or matched notes. Tied continuations move a blue marker without adding graded targets. The fullscreen icon is easier to see over the music and keeps its transparent background. [Playback comparison](DEVELOPMENT.md#horizontal-pdf-feedback-and-ties)
+
+## December 13, 2026 — Automatic vertical PDF cursor and menu readability
+
+Checking **Precise note cursor** uses the matches in marked measures. Saved corrections and gaps take priority. The cursor follows verified tie continuations or holds the previous position without adding practice targets. [Validation](DEVELOPMENT.md#automatic-vertical-pdf-cursor)
+
+The PDF menu pairs each marker with its action and stacks them on narrow screens. Disabled metronome options and other muted controls stay readable in dark mode.
+
+## December 13, 2026 — Automatic PDF beat line and note corrections
+
+The automatic guide accounts for the current measure border and skips hidden playback notes. The PDF menu explains when the beat line runs and distinguishes a full reset from clearing boxes. The note editor confirms each accepted click above the save button. A rescan keeps manual positions even where the matcher returns no position. [Clair de Lune checks](DEVELOPMENT.md#automatic-pdf-beat-line)
+
+## December 13, 2026 — Check printed cursor positions against the expected notes
+
+The PDF matcher uses pitches, chords, timing and printed clefs. Audiveris imports can now recover omitted measures when the matching score and page layout agree. [Comparison on Clair de Lune](DEVELOPMENT.md#pitch-and-timing-checks-for-pdf-cursors)
+
+## December 13, 2026 — Vertical note cursor without Audiveris
+
+After marking measures, [use MusicXML positions or place notes by hand](COMPANION_PDF.md#place-notes-without-audiveris). The review flags estimated positions, keeps saved marks and lets you save with gaps.
 ## 2026-12-13 — Practice review and library sync on the LAN
 
 The `1.61-lan.11` build incorporates upstream through `83032a7`. Review measures after a MIDI attempt, try a temporary loop and keep or discard it. Library backups now include saved loops and this browser’s recent MIDI attempts. [Server storage](SERVER_STORAGE.md) explains how these differ from Progress.

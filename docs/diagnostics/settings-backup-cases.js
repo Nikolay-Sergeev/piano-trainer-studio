@@ -4,9 +4,10 @@ function runSettingsBackupValidationChecks(api) {
     const check = (ok, label) => { if (!ok) throw new Error(label); count++; api.report?.(label); };
     const assignmentKey = 'pt_handAssignment_v1_' + 'a'.repeat(32);
     const loopKey = 'pt_scoreLoop_v1_' + 'a'.repeat(32);
+    const viewKey = 'pt_visibleInstruments_v1_' + 'a'.repeat(32);
     const assignment = {mode:'voice',staff:{1:'right',2:'left'},voice:{'["P1","1"]':'accompaniment'},playAccompaniment:false};
     const values = {
-        pt_notationLayout: 'single-line', pt_noteSpacing: 'spacious', pt_keyboardSize: 'large',
+        pt_notationLayout: 'single-line', pt_noteSpacing: 'spacious', pt_keyboardSize: 'large', pt_pianoQuality: 'lossless',
         pt_ledPalette: JSON.stringify({ left: '#884422' }),
         pt_appearance:'soft-light',pt_playerPianoType:61,pt_savedMidiInName:'Old keyboard',pt_savedMidiOutName:'Piano',pt_savedMidiLightsName:'Lights',
         pt_savedMidiIn:'input-id',pt_savedMidiOut:'output-id',pt_savedMidiLights:'light-id',pt_wledIp:'piano.local',
@@ -15,7 +16,8 @@ function runSettingsBackupValidationChecks(api) {
         pt_trainerPianoVolume:80,pt_trainerMidiOutVolume:65,pt_metronomeVolume:25,pt_trainerMidiInBoost:100,pt_trainerZoom:105,
         pt_pdfZoom:185,pt_savedMidiInChannel:0,pt_savedMidiOutChannel:1,pt_savedMidiLightsChannel:16,pt_futurePreviewDepth:2,
         pt_ledCalibration:JSON.stringify({21:-40,108:40}),[assignmentKey]:JSON.stringify(assignment),
-        [loopKey]:JSON.stringify({enabled:false,min:2,max:8})
+        [loopKey]:JSON.stringify({enabled:false,min:2,max:8}),
+        [viewKey]:JSON.stringify({indices:[0,2]})
     };
     for (const key of api.keys) if (!(key in values)) values[key] = false;
     const validated = api.validate({version:1,settings:values});
@@ -33,11 +35,17 @@ function runSettingsBackupValidationChecks(api) {
     api.import({settings:{pt_appearance:'dark',unknownOldKey:{ignored:true},pt_trainerZoom:null}});
     check(api.get('unrelated')==='keep'&&api.get('pt_starterLibraryImported_v1')==='true'&&api.get(otherAssignment)!==null,'Unrelated, starter and absent assignment keys preserved');
     check(api.get(loopKey)===values[loopKey],'Older backups preserve absent score-local loops');
+    check(api.get(viewKey)===values[viewKey],'Older backups preserve visible instruments');
     check(api.get('unknownOldKey')===null && api.get('pt_trainerZoom')===null,'Unknown keys ignored; legacy null/omitted globals keep replace semantics');
     api.import({version:1,settings:values});
     const backup=api.export();api.import(backup);
+    check(backup.settings[viewKey]===values[viewKey],'Settings include the saved instrument selection');
     check(backup.settings[loopKey] === values[loopKey] && api.get(loopKey) === values[loopKey], 'Backup round trip retains a disabled loop and its range');
     check(JSON.stringify(api.export().settings)===JSON.stringify(backup.settings),'Export/import round trip preserves supported values');
+    for (const view of [{mode:'practice-only',indices:[]},{mode:'all-tracks',indices:[1]},{mode:'custom',indices:[0]}]) {
+        api.import({settings:{[viewKey]:JSON.stringify(view)}});
+        check(api.export().settings[viewKey]===JSON.stringify(view),'Track view and Custom choices survive settings transfer');
+    }
     const bad = [null,[],4,{}, {version:2,settings:values},{version:'1',settings:values},{version:1,scores:[],folders:[]},
         {settings:null},{settings:[]},{settings:'bad'},{settings:{unknown:'x'}},
         {settings:{pt_appearance:'night'}},{settings:{pt_trainerMode:'fast'}},
@@ -59,6 +67,9 @@ function runSettingsBackupValidationChecks(api) {
         {settings:{[assignmentKey]:JSON.stringify({playAccompaniment:'false'})}},
         {settings:{[loopKey]:'{"enabled":true,"min":8,"max":2}'}},
         {settings:{[loopKey]:'{"enabled":"false","min":2,"max":8}'}},
+        ...[[],[-1],[0,0],['1'],[0.5]].map(indices => ({settings:{[viewKey]:JSON.stringify({indices})}})),
+        {settings:{[viewKey]:'{"mode":"custom","indices":[]}'}},
+        {settings:{[viewKey]:'{"mode":"invalid","indices":[0]}'}},
         {version:1,settings:{pt_appearance:'light',pt_trainerZoom:'invalid'}}];
     for(const payload of bad){
         const before=api.snapshot();let error;

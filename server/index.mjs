@@ -13,13 +13,15 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const login = readFileSync(new URL('./login.html', import.meta.url));
 const app = readFileSync(join(root, 'index.html'), 'utf8').replace('<head>', '<head>\n    <script src="/session.js"></script>');
 const mime = {
-    '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json',
     '.pdf': 'application/pdf', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.png': 'image/png', '.ico': 'image/x-icon',
     '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff': 'font/woff', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8'
 };
 const isStatic = path => /^\/(?:assets|js)\/(?:[A-Za-z0-9_][A-Za-z0-9_.@-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.@-]*$/.test(path) ||
-    ['/style.css', '/version.json', '/site.webmanifest', '/service-worker.js', '/quick-start.html'].includes(path);
+    ['/style.css', '/version.json', '/site.webmanifest', '/service-worker.js', '/quick-start.html',
+     '/README.html', '/README.md', '/docs/LED-Setup.html', '/docs/LED-Setup.md', '/docs/COMPANION_PDF.md',
+     '/docs/UI_CONTROLS.md', '/docs/SCORES_AND_STORAGE.md', '/docs/MIDI_AUDIO_LED.md'].includes(path);
 
 function redirect(res, target) {
     res.writeHead(303, { Location: target });

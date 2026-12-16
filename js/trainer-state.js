@@ -9,6 +9,7 @@
 const APP_MANIFEST = window.__PT_APP_MANIFEST__ || {};
 const APP_REPO_SLUG = 'ztbishop/piano-trainer-studio';
 const APP_VERSION = String(window.__PT_ASSET_VERSION__ || APP_MANIFEST.version || 'dev').trim();
+const DEFAULT_PIANO_QUALITY = 'enhanced';
 
 const AppState = {
     mode: 'realtime',
@@ -46,6 +47,7 @@ const AppState = {
     previousRealtimeGroup: null,
     pendingAudio: [], 
     feedbackEnabled: true,
+    measureHighlightEnabled: false,
     anchorTime: 0,
     score: { correct: 0, wrong: 0 },
     
@@ -67,6 +69,7 @@ const AppState = {
     wledDdpDebugEnabled: false,
     helperVersion: '',
     countInActive: false,
+    resumePending: false,
     lastLedPreviewEvents: [],
     ledPreviewTimeline: [],
     ledPreviewTimelineDirty: true,
@@ -92,6 +95,8 @@ const AppState = {
     ledCalibrationSelectedMidi: null,
     visualPulseEnabled: true,
     accentedDownbeatEnabled: true,
+    playCountInEnabled: true,
+    resumeCountInEnabled: true,
     loopCountInEnabled: true,
     metronomeMidiOutEnabled: false,
     currentScoreData: null,
@@ -100,7 +105,7 @@ const AppState = {
     currentScoreOriginalFileName: '',
     inputVelocityEnabled: true,
     liveLowLatencyMonitoringEnabled: true,
-    lowLatencyPlaybackEnabled: false,
+    pianoQuality: DEFAULT_PIANO_QUALITY,
     expressivePlaybackEnabled: false,
     currentScoreFileType: '',
     currentScoreOriginalFileType: '',
@@ -169,6 +174,7 @@ const LED_CALIBRATION_STORAGE_KEY = 'pt_ledCalibration';
 
 const TRAINER_MODE_STORAGE_KEY = 'pt_trainerMode';
 const TRAINER_FEEDBACK_STORAGE_KEY = 'pt_feedbackEnabled';
+const TRAINER_MEASURE_HIGHLIGHT_STORAGE_KEY = 'pt_measureHighlightEnabled';
 const TRAINER_FUTURE_PREVIEW_STORAGE_KEY = 'pt_futurePreviewEnabled';
 const TRAINER_FUTURE_DEPTH_STORAGE_KEY = 'pt_futurePreviewDepth';
 const TRAINER_CORRECT_HIGHLIGHT_STORAGE_KEY = 'pt_correctHighlightEnabled';
@@ -186,7 +192,9 @@ const TRAINER_MIDIOUT_INSTRUMENT_STORAGE_KEY = 'pt_midiOutInstrument';
 const TRAINER_MIDIOUT_VIRTUAL_STORAGE_KEY = 'pt_midiOutVirtualKeyboard';
 const TRAINER_INPUT_VELOCITY_STORAGE_KEY = 'pt_inputVelocityEnabled';
 const TRAINER_LIVE_LOW_LATENCY_STORAGE_KEY = 'pt_liveLowLatencyMonitoringEnabled';
-const TRAINER_LOW_LATENCY_PLAYBACK_STORAGE_KEY = 'pt_lowLatencyPlaybackEnabled';
+const TRAINER_PIANO_QUALITY_STORAGE_KEY = 'pt_pianoQuality';
+const TRAINER_PIANO_QUALITIES = Object.freeze(['standard', 'enhanced', 'studio', 'concert']);
+const LEGACY_ENHANCED_PIANO_STORAGE_KEY = 'pt_enhancedPianoEnabled';
 const TRAINER_EXPRESSIVE_PLAYBACK_STORAGE_KEY = 'pt_expressivePlaybackEnabled';
 const TRAINER_PIANO_VOL_STORAGE_KEY = 'pt_trainerPianoVolume';
 const TRAINER_MIDIOUT_VOL_STORAGE_KEY = 'pt_trainerMidiOutVolume';
@@ -198,6 +206,7 @@ const PDF_ZOOM_STORAGE_KEY = 'pt_pdfZoom';
 const TRAINER_AUTOSCROLL_STORAGE_KEY = 'pt_autoScroll';
 const TRAINER_KEYBOARD_STORAGE_KEY = 'pt_virtualKeyboardVisible';
 const TRAINER_FULLSCREEN_ON_PLAY_STORAGE_KEY = 'pt_fullscreenOnPlay';
+const HIDE_TOOLBAR_STORAGE_KEY = 'pt_hideToolbarDuringPlayback';
 const SETTINGS_DEBUG_STORAGE_KEY = 'pt_debugEnabled';
 const MIDI_IN_ID_STORAGE_KEY = 'pt_savedMidiIn';
 const MIDI_OUT_ID_STORAGE_KEY = 'pt_savedMidiOut';
@@ -207,6 +216,8 @@ const MIDI_OUT_CHANNEL_STORAGE_KEY = 'pt_savedMidiOutChannel';
 const MIDI_LIGHTS_CHANNEL_STORAGE_KEY = 'pt_savedMidiLightsChannel';
 const MIDI_LED_LOW_VELOCITY_STORAGE_KEY = 'pt_midiLedLowVelocity';
 const VISUAL_PULSE_STORAGE_KEY = 'pt_visualPulseEnabled';
+const PLAY_COUNT_IN_STORAGE_KEY = 'pt_playCountInEnabled';
+const RESUME_COUNT_IN_STORAGE_KEY = 'pt_resumeCountInEnabled';
 const LOOP_COUNT_IN_STORAGE_KEY = 'pt_loopCountInEnabled';
 const METRONOME_VOL_STORAGE_KEY = 'pt_metronomeVolume';
 const METRONOME_MIDIOUT_STORAGE_KEY = 'pt_metronomeMidiOutEnabled';
@@ -214,6 +225,8 @@ const ACCENTED_DOWNBEAT_STORAGE_KEY = 'pt_accentedDownbeatEnabled';
 
 const DEFAULT_PREFERENCES = Object.freeze({
     playerPianoType: 88,
+    pianoQuality: DEFAULT_PIANO_QUALITY,
+    expressivePlaybackEnabled: true,
     ledCount: 88,
     trainerPianoVolume: 80,
     trainerMidiOutVolume: 65,
@@ -237,6 +250,11 @@ function seedFirstRunDefaults() {
 
     if (appLocalStorage.getItem(FIRST_RUN_INIT_STORAGE_KEY) === 'true') return;
 
+    // Seed only new profiles. Older profiles and imported backups without
+    // this key retain the original, even score playback.
+    if (appLocalStorage.getItem(TRAINER_EXPRESSIVE_PLAYBACK_STORAGE_KEY) === null) {
+        setStoredBool(TRAINER_EXPRESSIVE_PLAYBACK_STORAGE_KEY, DEFAULT_PREFERENCES.expressivePlaybackEnabled);
+    }
     if (appLocalStorage.getItem(PLAYER_PIANO_STORAGE_KEY) === null) appLocalStorage.setItem(PLAYER_PIANO_STORAGE_KEY, String(DEFAULT_PREFERENCES.playerPianoType));
     if (appLocalStorage.getItem(LED_COUNT_STORAGE_KEY) === null) appLocalStorage.setItem(LED_COUNT_STORAGE_KEY, String(DEFAULT_PREFERENCES.ledCount));
     if (appLocalStorage.getItem(TRAINER_PIANO_VOL_STORAGE_KEY) === null) appLocalStorage.setItem(TRAINER_PIANO_VOL_STORAGE_KEY, String(DEFAULT_PREFERENCES.trainerPianoVolume));
@@ -279,6 +297,7 @@ const RESETTABLE_PREFERENCE_KEYS = [
     LED_CALIBRATION_STORAGE_KEY,
     TRAINER_MODE_STORAGE_KEY,
     TRAINER_FEEDBACK_STORAGE_KEY,
+    TRAINER_MEASURE_HIGHLIGHT_STORAGE_KEY,
     TRAINER_FUTURE_PREVIEW_STORAGE_KEY,
     TRAINER_FUTURE_DEPTH_STORAGE_KEY,
     TRAINER_CORRECT_HIGHLIGHT_STORAGE_KEY,
@@ -296,7 +315,7 @@ const RESETTABLE_PREFERENCE_KEYS = [
     TRAINER_MIDIOUT_VIRTUAL_STORAGE_KEY,
     TRAINER_INPUT_VELOCITY_STORAGE_KEY,
     TRAINER_LIVE_LOW_LATENCY_STORAGE_KEY,
-    TRAINER_LOW_LATENCY_PLAYBACK_STORAGE_KEY,
+    TRAINER_PIANO_QUALITY_STORAGE_KEY,
     TRAINER_EXPRESSIVE_PLAYBACK_STORAGE_KEY,
     TRAINER_PIANO_VOL_STORAGE_KEY,
     TRAINER_MIDIOUT_VOL_STORAGE_KEY,
@@ -308,13 +327,38 @@ const RESETTABLE_PREFERENCE_KEYS = [
     TRAINER_AUTOSCROLL_STORAGE_KEY,
     TRAINER_KEYBOARD_STORAGE_KEY,
     TRAINER_FULLSCREEN_ON_PLAY_STORAGE_KEY,
+    HIDE_TOOLBAR_STORAGE_KEY,
     SETTINGS_DEBUG_STORAGE_KEY,
     VISUAL_PULSE_STORAGE_KEY,
+    PLAY_COUNT_IN_STORAGE_KEY,
+    RESUME_COUNT_IN_STORAGE_KEY,
     LOOP_COUNT_IN_STORAGE_KEY,
     METRONOME_VOL_STORAGE_KEY,
     METRONOME_MIDIOUT_STORAGE_KEY,
     ACCENTED_DOWNBEAT_STORAGE_KEY
 ];
+
+// Ignore the retired synth setting during normal use and in new backups.
+// Only an explicit reset or settings import replaces obsolete preferences.
+const REPLACED_PREFERENCE_KEYS = [...RESETTABLE_PREFERENCE_KEYS, LEGACY_ENHANCED_PIANO_STORAGE_KEY, 'pt_lowLatencyPlaybackEnabled'];
+
+function legacyPianoQuality(value) {
+    if (value === true || value === 'true') return 'enhanced';
+    if (value === false || value === 'false') return 'standard';
+    return null;
+}
+
+function canonicalPianoQuality(value) {
+    // Preserve the eight-layer choice from the earlier desktop download.
+    return value === 'lossless' ? 'studio' : value;
+}
+
+function getStoredPianoQuality() {
+    const quality = appLocalStorage.getItem(TRAINER_PIANO_QUALITY_STORAGE_KEY);
+    if (quality !== null) return canonicalPianoQuality(quality);
+    const legacy = appLocalStorage.getItem(LEGACY_ENHANCED_PIANO_STORAGE_KEY);
+    return legacy === null ? null : legacyPianoQuality(legacy) ?? 'standard';
+}
 
 function normalizeLedCount(value) {
     const numericValue = Number(value);
@@ -360,13 +404,25 @@ function setStoredBool(key, value) {
 
 function clearSavedPreferences() {
     appSessionStorage.replace({}, [SKIP_FIRST_RUN_ONCE_STORAGE_KEY]);
-    appLocalStorage.replace({}, [...RESETTABLE_PREFERENCE_KEYS, FIRST_RUN_INIT_STORAGE_KEY]);
+    appLocalStorage.replace({}, [...REPLACED_PREFERENCE_KEYS, FIRST_RUN_INIT_STORAGE_KEY]);
 }
 
+const HAND_ASSIGNMENT_PREFERENCE_KEY = /^pt_handAssignment_v1_[a-f0-9]{32}$/;
 const SCORE_LOOP_PREFERENCE_KEY = /^pt_scoreLoop_v1_[a-f0-9]{32}$/;
+const INSTRUMENT_VIEW_KEY = /^pt_visibleInstruments_v1_[a-f0-9]{32}$/;
+
+function validInstrumentView(saved) {
+    if (!Array.isArray(saved?.indices)) return false;
+    const {mode = 'custom', indices} = saved;
+    // Before the first Custom selection there may be no saved checkboxes.
+    return ['practice-only', 'all-tracks', 'custom'].includes(mode) &&
+        (mode !== 'custom' || indices.length > 0) &&
+        indices.every(i => Number.isSafeInteger(i) && i >= 0) &&
+        new Set(indices).size === indices.length;
+}
 
 function scoreLoopKey(identity) {
-    return /^pt_handAssignment_v1_[a-f0-9]{32}$/.test(identity) ? 'pt_scoreLoop_v1_' + identity.slice(-32) : null;
+    return HAND_ASSIGNMENT_PREFERENCE_KEY.test(identity) ? 'pt_scoreLoop_v1_' + identity.slice(-32) : null;
 }
 
 function isValidScoreLoop(value) {
@@ -378,12 +434,12 @@ function buildSettingsBackupPayload() {
     appLocalStorage.requireStorage();
     const settings = {};
     RESETTABLE_PREFERENCE_KEYS.forEach((key) => {
-        const value = appLocalStorage.getItem(key);
+        const value = key === TRAINER_PIANO_QUALITY_STORAGE_KEY ? getStoredPianoQuality() : appLocalStorage.getItem(key);
         if (value !== null) settings[key] = value;
     });
 
     for (const key of appLocalStorage.keys()) {
-        if (/^pt_handAssignment_v1_[a-f0-9]{32}$/.test(key) || SCORE_LOOP_PREFERENCE_KEY.test(key)) {
+        if (HAND_ASSIGNMENT_PREFERENCE_KEY.test(key) || SCORE_LOOP_PREFERENCE_KEY.test(key) || INSTRUMENT_VIEW_KEY.test(key)) {
             settings[key] = appLocalStorage.getItem(key);
         }
     }
@@ -434,6 +490,7 @@ function validateSettingsBackupPayload(payload) {
         return n;
     };
     const enums = {
+        [TRAINER_PIANO_QUALITY_STORAGE_KEY]: TRAINER_PIANO_QUALITIES,
         pt_notationLayout: ['auto-fit', 'score-breaks', 'single-line'],
         pt_noteSpacing: ['compact', 'standard', 'spacious'],
         pt_keyboardSize: ['fit', 'large'],
@@ -453,13 +510,14 @@ function validateSettingsBackupPayload(payload) {
         'pt_savedMidiIn', 'pt_savedMidiOut', 'pt_savedMidiLights', 'pt_wledIp'];
     const booleans = [
         'pt_midiLedLowVelocity', 'pt_ledReverse', 'pt_ledBlackKeyColors', 'pt_wledDdpDebugEnabled', 'pt_feedbackEnabled',
-        'pt_futurePreviewEnabled', 'pt_correctHighlightEnabled', 'pt_practiceLeft', 'pt_practiceRight',
+        'pt_measureHighlightEnabled', 'pt_futurePreviewEnabled', 'pt_correctHighlightEnabled', 'pt_practiceLeft', 'pt_practiceRight',
         'pt_audioLeft', 'pt_audioRight', 'pt_audioHands', 'pt_audioOther', 'pt_audioInstrument', 'pt_audioVirtualKeyboard',
         'pt_midiOutHands', 'pt_midiOutOther', 'pt_midiOutInstrument', 'pt_midiOutVirtualKeyboard',
-        'pt_inputVelocityEnabled', 'pt_liveLowLatencyMonitoringEnabled', 'pt_lowLatencyPlaybackEnabled',
+        'pt_inputVelocityEnabled', 'pt_liveLowLatencyMonitoringEnabled',
         'pt_expressivePlaybackEnabled',
-        'pt_autoScroll', 'pt_virtualKeyboardVisible', 'pt_fullscreenOnPlay', 'pt_debugEnabled',
-        'pt_visualPulseEnabled', 'pt_loopCountInEnabled', 'pt_metronomeMidiOutEnabled', 'pt_accentedDownbeatEnabled'
+        'pt_autoScroll', 'pt_virtualKeyboardVisible', 'pt_fullscreenOnPlay', HIDE_TOOLBAR_STORAGE_KEY, 'pt_debugEnabled',
+        PLAY_COUNT_IN_STORAGE_KEY, RESUME_COUNT_IN_STORAGE_KEY, LOOP_COUNT_IN_STORAGE_KEY,
+        'pt_visualPulseEnabled', 'pt_metronomeMidiOutEnabled', 'pt_accentedDownbeatEnabled'
     ];
     const jsonObject = (value, key) => {
         if (typeof value !== 'string') invalid(key, 'expected a JSON object encoded as text');
@@ -468,9 +526,15 @@ function validateSettingsBackupPayload(payload) {
         if (!record(parsed)) invalid(key, 'expected a JSON object');
         return parsed;
     };
+    // Earlier Enhanced piano backups used a checkbox. An explicit quality wins.
+    if (owns(raw, LEGACY_ENHANCED_PIANO_STORAGE_KEY) && raw[LEGACY_ENHANCED_PIANO_STORAGE_KEY] !== null) {
+        const quality = legacyPianoQuality(raw[LEGACY_ENHANCED_PIANO_STORAGE_KEY]);
+        if (!quality) invalid(LEGACY_ENHANCED_PIANO_STORAGE_KEY, 'expected true or false');
+        normalized[TRAINER_PIANO_QUALITY_STORAGE_KEY] = quality;
+    }
     for (const key of RESETTABLE_PREFERENCE_KEYS) {
         if (!owns(raw, key) || raw[key] === null) continue; // Legacy null entries mean absent.
-        const value = raw[key];
+        const value = key === TRAINER_PIANO_QUALITY_STORAGE_KEY ? canonicalPianoQuality(raw[key]) : raw[key];
         if (owns(enums, key)) {
             if (!['string', 'number'].includes(typeof value) || !enums[key].includes(String(value))) invalid(key, 'unsupported choice');
             normalized[key] = String(value);
@@ -495,10 +559,10 @@ function validateSettingsBackupPayload(payload) {
             normalized[key] = JSON.stringify(calibration);
         } else invalid(key, 'no supported validation rule');
     }
-    for (const key of Object.keys(raw).filter(key => /^pt_handAssignment_v1_[a-f0-9]{32}$/.test(key))) {
+    for (const key of Object.keys(raw).filter(key => HAND_ASSIGNMENT_PREFERENCE_KEY.test(key))) {
         if (raw[key] === null) continue;
         const saved = jsonObject(raw[key], key), assignment = {};
-        if (!['mode', 'staff', 'voice', 'playAccompaniment'].some(field => owns(saved, field))) invalid(key, 'missing hand-assignment fields');
+        if (!['mode', 'staff', 'voice', 'playAccompaniment', 'overrides'].some(field => owns(saved, field))) invalid(key, 'missing hand-assignment fields');
         if (owns(saved, 'mode')) {
             if (!['staff', 'voice'].includes(saved.mode)) invalid(key, 'unsupported assignment mode');
             assignment.mode = saved.mode;
@@ -523,7 +587,27 @@ function validateSettingsBackupPayload(payload) {
             }
             assignment[field] = roles;
         }
+        if (owns(saved, 'overrides')) {
+            if (!record(saved.overrides)) invalid(key, 'hand overrides must be an object');
+            for (const [id, hand] of Object.entries(saved.overrides)) {
+                if (hand !== 'left' && hand !== 'right') invalid(key, 'unsupported hand override');
+                // Written measure and optional note indices follow the part and voice IDs.
+                let location;
+                try { location = JSON.parse(id); } catch { invalid(key, 'invalid hand override identity'); }
+                if (!Array.isArray(location) || ![3, 4].includes(location.length) ||
+                    !location.slice(0, 2).every(value => typeof value === 'string' && value.trim()) ||
+                    !location.slice(2).every(index => Number.isSafeInteger(index) && index >= 0) ||
+                    JSON.stringify(location) !== id) invalid(key, 'invalid hand override identity');
+            }
+            assignment.overrides = saved.overrides;
+        }
         normalized[key] = JSON.stringify(assignment);
+    }
+    for (const key of Object.keys(raw).filter(key => INSTRUMENT_VIEW_KEY.test(key))) {
+        if (raw[key] === null) continue;
+        const saved = jsonObject(raw[key], key);
+        if (!validInstrumentView(saved)) invalid(key, 'expected a track view and valid instrument indices');
+        normalized[key] = JSON.stringify({ mode: saved.mode, indices: saved.indices });
     }
     for (const key of Object.keys(raw).filter(key => SCORE_LOOP_PREFERENCE_KEY.test(key))) {
         if (raw[key] === null) continue;
@@ -540,7 +624,7 @@ function importSettingsBackupPayload(payload) {
     const normalizedSettings = validateSettingsBackupPayload(payload);
 
     appSessionStorage.replace({}, [SKIP_FIRST_RUN_ONCE_STORAGE_KEY]);
-    appLocalStorage.replace({ ...normalizedSettings, [FIRST_RUN_INIT_STORAGE_KEY]: 'true' }, RESETTABLE_PREFERENCE_KEYS);
+    appLocalStorage.replace({ ...normalizedSettings, [FIRST_RUN_INIT_STORAGE_KEY]: 'true' }, REPLACED_PREFERENCE_KEYS);
 }
 
 function handleSettingsBackupImportFile(file) {
@@ -588,7 +672,8 @@ AppState.midiLedLowVelocity = getStoredBool(MIDI_LED_LOW_VELOCITY_STORAGE_KEY, f
 AppState.ledReverse = getStoredBool(LED_REVERSE_STORAGE_KEY, false);
 AppState.inputVelocityEnabled = true;
 AppState.liveLowLatencyMonitoringEnabled = true;
-AppState.lowLatencyPlaybackEnabled = getStoredBool(TRAINER_LOW_LATENCY_PLAYBACK_STORAGE_KEY, false);
+const storedPianoQuality = getStoredPianoQuality() ?? DEFAULT_PREFERENCES.pianoQuality;
+AppState.pianoQuality = TRAINER_PIANO_QUALITIES.includes(storedPianoQuality) ? storedPianoQuality : 'standard';
 AppState.expressivePlaybackEnabled = getStoredBool(TRAINER_EXPRESSIVE_PLAYBACK_STORAGE_KEY, false);
 setStoredBool(TRAINER_INPUT_VELOCITY_STORAGE_KEY, true);
 setStoredBool(TRAINER_LIVE_LOW_LATENCY_STORAGE_KEY, true);

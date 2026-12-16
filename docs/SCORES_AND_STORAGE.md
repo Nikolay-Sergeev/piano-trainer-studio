@@ -4,16 +4,21 @@ Sources: [score-library.js](../js/score-library.js), [scores-ui.js](../js/scores
 
 ## Import paths and source identity
 
-Desktop file drops into the empty notation pane use the same single-file path as **Scores → Open File**. A digital score opens for practice with playback stopped. A PDF opens a choice of conversion or attachment. Only an explicit open can replace the current score. The open guard covers digital score reads, conversion, saved-score lookup and rendering. A rejected drop shows a brief hint and leaves practice and any companion PDF in place.
+Desktop file drops into the empty notation pane use the same selection path as **Scores → Open File**. A digital score opens for practice with playback stopped. A PDF opens a choice of conversion or attachment. Only an explicit open can replace the current score. The open guard covers digital score reads, conversion, saved-score lookup and rendering. A rejected drop shows a brief hint and leaves practice and any companion PDF in place.
 
 | Input | Path and stored data |
 | --- | --- |
+| `.png`, `.jpg`, `.jpeg`, `.webp` | Open, attach, drop or paste images. [Prepare sheet music](COMPANION_PDF.md#photos-and-scans) makes one local PDF. Only that PDF goes through the normal attachment and backup flow. |
 | `.pdf` | Open File or a drop into empty notation offers confirmed desktop Audiveris conversion to MXL. A PDF can also be attached to the current digital score. The ordinary digital-score picker and attachment instructions are available when conversion is unavailable. |
 | `.xml`, `.musicxml` | Text MusicXML; normal OSMD load |
 | `.mxl` | Original compressed `ArrayBuffer`/binary payload for OSMD; separate XML extraction for assignment/transpose and current-source expression metadata |
 | `.mid`, `.midi`, `.mscz`, `.mscx`, `.gp`, `.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gtp`, `.ptb` | `MidiImport.convertFileToScore()` lazily loads bundled webmscore and returns `.musicxml` text |
 
-Accepted extension does not guarantee conversion compatibility. Converted MIDI does not reconstruct the composer's original engraving/voice/hand intent. Conversion is local to the browser; no conversion service is called by the wrapper. The supplied webmscore package metadata says `0.21.0-a`; it is vendored, not installed at startup.
+Conversion runs locally with [webmscore 1.2.1](../assets/vendor/webmscore/SOURCE.md). Even a supported file can fail to convert. Check rhythms, hands and repeats against the original. MIDI files can lack the composer's engraving or hand assignments.
+
+On new MIDI file imports only, the converter may write notes for a transposing instrument while retaining the concert key signature. The importer applies the part or staff’s MusicXML transposition interval once and stores the resulting concert pitches for piano practice. It leaves independent clef octave markings alone. Reopening the converted score uses the saved XML. The import change leaves live MIDI, existing library copies, direct MusicXML and original MXL rendering unchanged.
+
+New MIDI conversions also record `piano-trainer-import` with value `midi` as a MusicXML miscellaneous field. This survives saving and reopening. The [PDF reader](../js/pdf-scan-hints.js) skips the converter’s invented page layout when looking for printed note positions. It can still match printed noteheads. OSMD retains the generated spacing. Older saved conversions have no marker. Import the original MIDI separately to use the new behavior and keep the old copy with its markings. The changed XML can have a different score identity.
 
 For GP6 `.gpx` files, `js/gpx-pickup.js` reads the opening anacrusis flag and measures the longest written voice across parts before webmscore takes ownership of the file buffer. The importer trims converter padding to that length and numbers the implicit opening measure 0. If the source rhythm cannot be established, or trimming would remove a sounding note, the importer uses the ordinary conversion. A library entry stores the resulting MusicXML. Correcting an older conversion requires the original GPX.
 
@@ -43,7 +48,7 @@ The `pianoTrainerLibrary` database upgrades in place to schema version 3. The fi
 | --- | --- | --- |
 | `folders` | `id`, `name`, `createdAt`, `updatedAt` | `by_name` |
 | `catalog` | ID, title, folder, filename/type, updated and last-opened dates, source comparison key | `by_lastOpenedAt` |
-| `scores` | Score identity, title, folder, filename/type, raw data, timestamps and optional `pdf` descriptor (hash, filename, page count, measure boxes, Audiveris positions, marker visibility and visit mapping) | `by_folderId`, `by_lastOpenedAt`, `by_title`, `pdfHash` |
+| `scores` | Score identity, title, folder, filename/type, raw data, timestamps and optional `pdf` descriptor (hash, filename, page count, measure boxes, saved note positions, marker visibility including optional `showAutomaticNotes` and visit mapping) | `by_folderId`, `by_lastOpenedAt`, `by_title`, `pdfHash` |
 | `pdfs` | Content hash and original PDF bytes | Primary key `hash` |
 
 The library checks byte equality when reusing a hash. Replacing a PDF or deleting scores checks remaining references in the same write transaction. Mapping edits check the attachment hash and update the score and catalog together. **Backup Library** waits for pending marking saves and warns if unsaved PDF changes would be omitted. Cancel and use **Save to Library** to include them.
@@ -56,7 +61,9 @@ Resizing rebuilds the lists only when the open drawer crosses the 900-pixel layo
 
 Scores displays up to 50 songs at a time. **Previous**, **Next** and the range selector switch pages without another database read. Changing the search or folder starts at the first page. **Manage scores** keeps selections across pages. **Select All** applies to every matching score in the folder, including matches on other pages. Its count shows the scope when results span pages. **Manage folders** keeps the selected row in view while you choose individual entries. Multi-select move/delete and folder-with-scores deletion are explicit operations. Ordinary `deleteFolder()` requires an empty folder.
 
-Bundled demos are read from `assets/Starter_Scores.json` (17 scores) into a session cache and displayed in a permanent `__demos__` system folder at the bottom. They are never inserted into IndexedDB, included in All Scores/backups, renamed, moved, or deleted. Save to Library creates an ordinary editable copy. Existing starter folders/scores and the obsolete `pt_starterLibraryImported_v1` flag are left untouched; automatic starter seeding is removed. The appended **Expressive Playback Demo** is an original eight-measure comparison study; its listening guide is in [MIDI/audio](MIDI_AUDIO_LED.md#expression-comparison-demo). Preserve existing demo array order because runtime demo IDs use the array index.
+The **Demo Scores** folder reads [five scores](VENDOR_INVENTORY.md#starter-scores) from `assets/Starter_Scores.json` once per session. **Save to Library** creates an editable copy. Only saved copies appear in All Scores and backups. Changing the demo list leaves preexisting starter folders, scores and settings alone. See the [listening guide](MIDI_AUDIO_LED.md#expression-comparison-demo) for the Expressive Playback Demo.
+
+Each bundled score has a stable numeric `demoId`. Its runtime ID is `__demo_` followed by that number. Never reuse a retired number. The fallback for earlier packs is the previous array index. This is separate from the backup record ID and the content fingerprint used for hand assignments.
 
 Search filters the active folder by saved title, filename, and embedded MusicXML work/movement titles, case-insensitively. `scores-ui.js` extracts embedded titles for the active folder on demand when you enter a search and caches them for the session. Failed metadata extraction falls back to title/filename search and never prevents opening the original MXL. No stored title or raw data is rewritten.
 
@@ -80,11 +87,15 @@ Both a library backup and settings backup are needed for a fuller move to a new 
 
 ### Practice data in library transfers
 
-Both library versions support an optional `practice` section. A full backup includes persisted loops for the exported music and up to 50 personal summaries across all scores, including completed attempts pending a deferred write. This can include titles from outside the library. Folder exports contain only saved loops for the folder's music and omit all history. Settings backup still includes saved loops independently.
+Both library versions support an optional `practice` section. Full backups and folder exports include saved loops and hand assignments for the exported music. Each `handAssignments` entry contains a score ID, its source identity and the saved assignment object, including staff and voice roles, mode, accompaniment and any [note or measure overrides](#handvoice-roles). Settings backups independently include all saved loops and assignments, even for scores outside the library.
 
-On import, Piano computes the original score identity from each referenced score's source, including extracted MXL XML when available. It checks the supplied identity and validates loop bounds before deriving the local preference key. Copies sharing a fingerprint share one loop. An existing local preference wins, even when disabled. Newly restored loops take effect when reopening the score.
+Only a full backup includes up to 50 personal practice summaries across all scores, including completed attempts pending a deferred write. These can include titles from outside the library.
 
-The merge preview counts additions and skipped records. After the score transaction succeeds, the importer checks local data again, adds missing loops and merges validated summaries by exact equality, keeping the newest 50. Different attempt IDs or timestamps preserve identical performances. History refreshes immediately. Malformed optional records are skipped. If storage fails, the report distinguishes unavailable loops and session-only history. A successful library import stands. Backups without practice data leave existing practice data alone.
+On import, Piano recomputes each referenced score's identity from its original source, including extracted MXL XML when available. It checks the supplied identity, validates loop bounds and applies the settings backup rules to assignments. Identical copies share one loop and one assignment. A local assignment wins as a whole, including its overrides. A local loop wins even when disabled. Reopen the score to use restored preferences.
+
+To restore hands from an earlier backup, choose **Practice → Hand assignment → Preview/Edit → Reset hands → Done**, then **Scores → Library backup & restore → Import Library (Merge)** and reopen the score. Reset removes the shared assignment for that score, even if the saved choices already matched the defaults. Loops, history and other scores' assignments stay intact. Making new hand choices before importing saves a new local assignment that takes priority again.
+
+The merge preview counts additions, local preferences kept and skipped records. After the score transaction succeeds, the importer checks local data again, adds missing preferences and merges validated summaries by exact equality, keeping the newest 50. Different attempt IDs or timestamps preserve identical performances. History refreshes immediately. Malformed optional records are skipped. If storage fails, the report identifies skipped loops or assignments and session-only history. A successful library import stands. Older backups without assignments leave local assignments alone.
 
 ### Settings backup validation and compatibility
 
@@ -110,7 +121,7 @@ Matching reserves exact IDs first, then remembered identities, one-to-one. A sco
 
 Older imports that regenerated IDs cannot be linked with certainty. Exact content, title, filename, file type and resolved folder identify possible matches. The preview defaults to Keep separate, with an explicit Use existing entry option; that choice is remembered. A reused folder is matched by identity first, otherwise a unique case-insensitive trimmed name can be suggested. Users can keep a suggested folder separate instead. Ambiguous names and multiple distinct same-name incoming folders are not collapsed; empty folders are retained.
 
-Identity, folder-name and score-metadata indexes narrow candidate searches; exact content comparison and one-to-one reservation still decide matches. Preview totals update as choices change. Cancel/Escape writes nothing. Validation and comparison do not parse, normalize, transpose or re-render music. MXL bytes and XML text remain exact. Commit rechecks both stores against the preview snapshot inside a single read/write transaction: intervening edits require a fresh preview; failed writes abort all folder, score and association changes. Settings, hand assignments and demos are not imported by a library backup.
+Identity, folder-name and score-metadata indexes narrow candidate searches. Exact content comparison and one-to-one reservation still decide matches. Preview totals update as choices change. Cancel/Escape writes nothing. Score comparison preserves the original MXL bytes and XML text. Commit rechecks both stores against the preview snapshot inside a single read/write transaction. Intervening edits require a fresh preview. Failed writes abort all folder, score and association changes. Library import leaves global settings and demos alone. See [practice data in library transfers](#practice-data-in-library-transfers) for score-specific preferences.
 
 Use disposable data and backups for restore/deletion tests. Never clear the user's browser storage for routine debugging.
 
@@ -122,6 +133,7 @@ Use disposable data and backups for restore/deletion tests. Never clear the user
 - Input velocity and live low-latency monitoring are explicitly forced on at startup, even though legacy storage keys exist.
 - Per-mode practice/playback hand choices live in `AppState.modeSettings`; old corresponding storage keys remain in the backup/reset list but are not used by current change handlers/startup restoration.
 - Hand assignments use dynamic `pt_handAssignment_v1_<32 hex characters>` keys. They are included in settings export/import, but not the resettable global-preference list.
+- [Visible tracks](UI_CONTROLS.md#display-and-practice-controls) uses the same score identity under `pt_visibleInstruments_v1_<32 hex characters>`. Settings backups retain the mode and zero-based Custom indices. Earlier checkbox-only selections open as Custom. Missing or invalid preferences default to Practice tracks only. Active practice instruments always appear.
 - Legacy starter-import and updater keys remain untouched but are no longer consumed. `pt_appearance` is included in settings backup/reset. Reset Settings is not a full wipe of the origin.
 - All app preference access uses `appLocalStorage`/`appSessionStorage` from `storage.js`. Blocked getters, reads or writes produce a dismissible warning and session-only values. After a failure, writes remain in memory until reload; readable saved values remain available and no deferred defaults are flushed to disk. First-run defaults fill missing keys only. Settings export refuses incomplete/session-only data; import/reset reject unavailable storage and report failed rollback explicitly. Restore browser access and reload rather than clearing site data.
 - IndexedDB remains a persistent-only library: failures never become an empty replacement database or a fake successful save. The drawer offers Retry library and bundled demos; direct Open File remains available. Saved status is unknown while reads fail, and a failed recent-open timestamp does not prevent score rendering.
@@ -132,7 +144,15 @@ There is no cross-origin/browser/device cloud sync. Hostname, scheme, and port d
 
 `HandAssignment.initialize()` matches score-partwise XML parts to OSMD instruments and builds global staff identities. It defaults a unique recognized two-staff piano part to RH/LH when available, otherwise the first two staves; extras default to Ignore. Piano recognition uses the part name or MIDI program 1–8.
 
-Voice keys combine part ID and XML voice ID. Only voices unambiguously matched to OSMD within their part appear as selectable voice mappings. Voice mode falls back to staff roles for unmapped/unavailable voices. Cross-staff suggestions require at least 8 notes and 90% concentration on one staff; applying them is an explicit user action.
+Voice keys combine part ID and XML voice ID. Only voices unambiguously matched to OSMD within their part appear as selectable voice mappings. Voice mode falls back to staff roles for unmapped or unavailable voices.
+
+[Preview/Edit](UI_CONTROLS.md#hand-preview) stores optional left or right hand exceptions under `overrides` in the existing score-specific assignment. A note choice wins over a measure choice, followed by the active voice assignment and then the staff. Local overrides apply in both modes. A measure key is a JSON array of part ID, voice ID and zero-based written measure index. A note key appends the zero-based attack index within that voice and measure. These indices use written source order so a repeated passage, zoom or temporary transposition keeps the same identifiers. Tied continuations use the attack's identifier. Local editing requires a matched voice and playable source attack.
+
+The settings backup validator accepts these optional keys and rejects malformed identities or hands before writing. Older settings without overrides still work. The music file and score library entry stay unchanged.
+
+- **Staff** offers **Use suggested voices** when a voice crosses between roles and one hand’s staff carries at least 90% of its pitches, with at least 8 notes on that staff. Accepting the [Practice notice](UI_CONTROLS.md#display-and-practice-controls) applies those strong suggestions to unassigned voices, runs **Fill from staff** on the remainder, saves once and opens the voice list for review.
+- **Voice → Fill from staff** appears when a voice set to **Follow staff** has more than half of its written pitches on one staff assigned to a hand. It uses that staff’s current hand, even for short voices. The count excludes hidden pitches, cue notes and grace notes. Even splits, voices without a majority, and those whose main staff is set to Accompaniment or Ignore stay on **Follow staff**.
+- Both steps preserve explicit choices, including Ignore and Accompaniment. **Undo fill** reverses only the additional majority assignments, leaving any strong suggestions and manual choices in place. It appears only when Fill changed something and lasts until another assignment edit or score load. To reconsider a saved choice, set that voice back to **Follow staff**.
 
 Roles are left, right, accompaniment, or ignore. Accompaniment has a separate enable flag and uses the Other audio/MIDI routing bucket. A visible mute hint can offer to enable local accompaniment output. Role changes pause active playback, clear pending audio/visuals/reservations, invalidate preview, and rebuild the current group.
 

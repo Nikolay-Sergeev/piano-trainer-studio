@@ -6,15 +6,23 @@ Sources: [feedback-engine.js](../js/feedback-engine.js), [feedback-debug.js](../
 
 OSMD owns MusicXML interpretation and engraving through its bundled VexFlow renderer. Application geometry adapts to the existing rendered result. It must not become an independent notation layout engine.
 
+For the [PianoXML Musette](VENDOR_INVENTORY.md#starter-scores), OSMD reads a split italic credit and the footer as a four-line subtitle. Before the existing render, `formatMusetteCredits` matches that edition’s parsed title and subtitle, formats the notebook and PianoXML credit and reserves space above the first system. The adjustment also applies to renamed library copies and leaves the original MXL intact. [Regression checks](DEVELOPMENT.md#demo-and-diagnostic-fixtures)
+
 `renderScoreAndRefreshGeometry()` calls OSMD render, records the score container width used, invalidates geometry caches, refreshes active expected-note anchors from their original logical notes, and redraws feedback, loop shading, and optional sticky diagnostics. Resize is debounced by 300 ms in the core and only re-engraves when the score container width changed; duplicate/height-only events retain the existing SVG. Explicit load/zoom renders still run normally; zoom is constrained to 50–150%. No custom beam recalculation or second layout pass is introduced.
 
 `clearFeedbackVisualStatePreserveScoring()` clears live beat marks on window resize and zoom, retaining the wrong-note review and accuracy. When the score reflows, source-backed review marks follow their original notes. Fallback marks use their recorded visit time and staff offset through the existing reflow path. Anchor refresh changes only `anchor`/`anchors` on existing targets, using their `sourceNotes`. `clearVisuals()` additionally discards the review, cancels tracked visual timers, clears holds/reservations, and updates hardware state.
+
+### Instrument visibility
+
+After hand assignment, the [instrument control](UI_CONTROLS.md#display-and-practice-controls) sets OSMD instrument visibility in source order and uses the normal geometry refresh. The original score, staff numbering and playback iterator stay intact. Measure overlays and click targets use a currently visible staff line. For a pedal crossing systems, the sheet's pedal pass looks up the visible line by its original staff identity.
+
+When only a hidden part has a new event, the cursor holds the preceding visible position in the bar or uses its first visible column. This lookup affects cursor drawing only. See [regression checks](DEVELOPMENT.md#visible-instruments).
 
 ### Notation layout
 
 In **Realtime**, **Wait for Me** and **Follow Me**, Auto Scroll keeps the current treble and bass staves in view in multi-row notation. A visible row stays in place. When either staff is clipped, the notation pane reveals both if they fit. This also applies beside a companion PDF, which follows its own printed measures.
 
-In **More → Display → Notation layout**, **Auto-fit** wraps the music to the available width. **Book mode (use score line breaks)** keeps each group between MusicXML system or page breaks together at the selected note spacing. Rows that fit are centered. Wider rows extend sideways, and Auto Scroll reveals the current measure at a barline and returns to the beginning of the next row. With no marked breaks after the first measure, the score uses Auto-fit.
+In **Display → Layout & spacing → Notation layout**, **Auto-fit** wraps the music to the available width. **Book mode (use score line breaks)** keeps each group between MusicXML system or page breaks together at the selected note spacing. Rows that fit are centered. Wider rows extend sideways, and Auto-scroll during playback reveals the current measure at a barline and returns to the beginning of the next row. With no marked breaks after the first measure, the score uses Auto-fit.
 
 **Single line** keeps both piano staves together in one horizontal strip. With **Auto Scroll** on, the view stays still through the measure. On entering a measure, it brings the opening barline towards the left edge only if the whole measure is outside or partly outside the viewport. A repeat or loop follows the same rule. For a measure wider than the pane, you can pan manually during the measure, reduce zoom, or choose tighter spacing. With Auto Scroll off, you control the viewport.
 
