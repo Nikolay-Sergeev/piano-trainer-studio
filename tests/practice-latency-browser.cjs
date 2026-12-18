@@ -10,23 +10,9 @@ assert(['on','off'].includes(feedback) && ['one','none','each'].includes(mistake
 assert(['notation','pdf','split'].includes(view));
 assert(Number.isInteger(measures) && measures > 0 && Number.isFinite(bpm) && bpm > 0);
 const origin = process.env.PT_TEST_ORIGIN || 'http://127.0.0.1:5500';
-const chords = [[60,64,48],[62,65,50],[64,67,52],[65,69,53]];
-const pitches = ['C','','D','','E','F','','G','','A'];
-function note(midi, staff, chord = false) {
-    return '<note>' + (chord ? '<chord/>' : '') + '<pitch><step>' + pitches[midi % 12]
-        + '</step><octave>' + (Math.floor(midi / 12) - 1) + '</octave></pitch><duration>1</duration><voice>'
-        + staff + '</voice><type>16th</type><staff>' + staff + '</staff></note>';
-}
-function makeScore() {
-    const attributes = '<attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>';
-    const bar = Array.from({length:16}, (_, i) => chords[i % chords.length]);
-    return '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">'
-        + Array.from({length:measures}, (_, i) => '<measure number="' + (i + 1) + '">'
-            + (i ? '' : attributes + '<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>' + bpm
-                + '</per-minute></metronome></direction-type><sound tempo="' + bpm + '"/></direction>')
-            + bar.map(([a,b]) => note(a,1) + note(b,1,true)).join('') + '<backup><duration>16</duration></backup>'
-            + bar.map(([, ,c]) => note(c,2)).join('') + '</measure>').join('') + '</part></score-partwise>';
-}
+const piano = process.env.PT_TEST_PIANO;
+if (piano) assert(['standard', 'enhanced'].includes(piano));
+const {chords, makeScore} = require('./fixtures/dense-chords.cjs');
 
 // The worker keeps its own clock even if grading or painting blocks the page.
 function playerClock() {
@@ -224,29 +210,41 @@ function quantile(values, p) {
     return +sorted[Math.ceil(sorted.length * p) - 1].toFixed(1);
 }
 function metrics(rows) {
-    return Object.fromEntries(['queue','chord','overlay','frame'].map(k =>
+    return Object.fromEntries(['queue','playerLate','delivery','chord','overlay','frame'].map(k =>
         [k, quantile(rows.map(row => row[k]).filter(Number.isFinite), .95)]));
 }
 async function main() {
-    const browser = await chromium.launch({channel:'chrome', args:['--mute-audio']});
+    const frameMode = process.env.PT_FRAME_MODE;
+    if (frameMode) assert(['headless','window'].includes(frameMode));
+    const probe = frameMode && require('./fixtures/practice-frames.cjs');
+    const browser = await chromium.launch({channel:'chrome', headless:frameMode!=='window', args:['--mute-audio']});
     try {
-        const page = await browser.newPage({viewport:{width:1280,height:820}});
+        const options = {viewport:{width:1280,height:820}};
+        const context = probe && process.env.PT_FRAME_SWITCH==='1' && await browser.newContext(options);
+        const other = context && await context.newPage();
+        const page = context ? await context.newPage() : await browser.newPage(options);
         const errors = [];
         page.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
         page.on('dialog', async dialog => { console.error(dialog.message()); await dialog.dismiss(); });
         await page.route(/^https?:/, r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
-        await page.addInitScript(() => {
+        await page.addInitScript(quality => {
+            if (quality) localStorage.setItem('pt_pianoQuality', quality);
             localStorage.setItem('pt_firstRunIntroSeen','true');
             localStorage.setItem('pt_savedMidiIn','bench');
             window.testInput = {id:'bench', name:'Simulated piano', state:'connected', type:'input'};
             Object.defineProperty(navigator,'requestMIDIAccess',{value:async () => ({
                 inputs:new Map([['bench',window.testInput]]), outputs:new Map()
             })});
-        });
+        }, piano);
         await page.goto(origin);
         await page.evaluate(() => window.__PT_READY__);
+        const settings = await page.evaluate(() => ({
+            piano: AppState.pianoQuality, renderer: osmd.Version, debug: FeedbackDebug.isDebugEnabled()
+        }));
+        if (piano) assert.equal(settings.piano, piano);
+        assert.equal(settings.debug, false);
         await page.waitForFunction(() => typeof window.testInput?.onmidimessage === 'function');
-        const xml = makeScore();
+        const xml = makeScore(measures, bpm);
         await page.locator('#file-input').setInputFiles({name:'chords.musicxml',mimeType:'application/xml',buffer:Buffer.from(xml)});
         await page.waitForFunction(xml => AppState.currentScoreData === xml && osmd.cursor
             && !document.querySelector('#pdf-attach').disabled && typeof window.testInput.onmidimessage === 'function', xml);
@@ -257,8 +255,14 @@ async function main() {
         await page.locator('#check-feedback').setChecked(feedback === 'on');
         const count = measures * 16, perChord = mode === 'follow' ? 2 : 3;
         await page.evaluate(instrument, {count,interval,chords,mode,pacing,mistakes,view,workerCode:'(' + playerClock.toString() + ')()'});
+        const stopTrace = probe && process.env.PT_FRAME_TRACE==='1' && await probe.startTrace(page);
+        if (probe) {
+            await page.bringToFront();
+            await page.evaluate(probe.watchFrames);
+        }
         await page.locator('#btn-play').click();
         await page.waitForFunction(() => measurement.ready.length > 0);
+        const tabSwitch = other && await probe.switchTabs(page,other,count,interval);
         // A gated mode may hold a partially graded chord after the fixed player finishes.
         await page.waitForFunction(() => measurement.completedInput, null, {timeout:count * interval * 3 + 30000});
         await page.waitForFunction(() => !AppState.isPlaying, null, {timeout:3000}).catch(error => {
@@ -272,12 +276,31 @@ async function main() {
             pdfGreen:document.querySelectorAll('#pdf-pages .correct-event').length,
             uncredited:window.finalRealtimeMisses?.()}));
         const {events,ready,frames,score,finished,markers} = capture;
+        let frameReport;
+        if (probe) {
+            const samples = await page.evaluate(()=>readPracticeFrames());
+            const trace = stopTrace && await stopTrace(samples.origin);
+            frameReport = probe.summarize(capture,samples,trace);
+            if (tabSwitch) frameReport.tabSwitch=tabSwitch;
+        }
         assert.equal(capture.bpm, bpm);
         assert.deepEqual(events.map(event => event.i), Array.from({length:count}, (_, i) => i));
         assert.deepEqual(errors, []);
         const quarter = Math.floor(count / 4);
         const phase = ready.map(group => group.t - ready[0].t - group.i * interval);
         const wrongTarget = events.filter(e => e.target !== e.i);
+        // Check for bunched input when a gated mode falls behind. Derive
+        // spacing from the captured trace, outside the timed MIDI callback.
+        function spacingBefore(event) {
+            if (!event?.i) return null;
+            const prior = events[event.i - 1];
+            const sentGap = event.sentMs - prior.sentMs;
+            const arrivalGap = sentGap + event.delivery - prior.delivery;
+            return {previousGroup:prior.i, previousCorrect:prior.correct, previousPlayerLateMs:+prior.playerLate.toFixed(1),
+                sentGapMs:+sentGap.toFixed(1), arrivalGapMs:+arrivalGap.toFixed(1),
+                afterPreviousHandlerMs:+(arrivalGap - prior.chord).toFixed(1)};
+        }
+        const firstUnexpectedWrong = events.find(e => e.wrong > Number(mistakes === 'each' || (e.i === 5 && mistakes === 'one'))) ?? null;
         const intended = {correct:count * perChord, wrong:mistakes === 'each' ? count : Number(mistakes === 'one')};
         if (mode === 'realtime' && finished && ready.length === count) {
             assert.equal(capture.uncredited.reduce((n,group) => n + group.pitches.length,0), intended.correct - score.correct);
@@ -296,7 +319,7 @@ async function main() {
                 assert.equal(capture.pdfRed, capture.distinctGroupsWithWrongInput || 0, 'Each beat with a graded mistake appears in review');
             }
         }
-        console.log(JSON.stringify({chrome:browser.version(), view, mode, pacing, bpm, measures, feedback, count,
+        console.log(JSON.stringify({chrome:browser.version(), ...settings, view, mode, pacing, bpm, measures, feedback, count,
             peakPdfStrips:capture.peakPdfStrips, pdfRed:capture.pdfRed, pdfGreen:capture.pdfGreen,
             distinctGroupsWithWrongInput:capture.distinctGroupsWithWrongInput,
             intended, actual:score, gradingMatched:score.correct === intended.correct && score.wrong === intended.wrong,
@@ -307,13 +330,14 @@ async function main() {
             maxFrameGapMs:quantile(frames,1), firstGroupWithoutImmediateCredit:events.find(e=>e.correct !== perChord)?.i ?? null,
             maxPlayerLateMs:quantile(events.map(e=>e.playerLate),1), maxDeliveryMs:quantile(events.map(e=>e.delivery),1),
             groupsSentOutsideTarget:wrongTarget.length, firstOutsideTarget:wrongTarget[0] ?? null,
+            firstOutsideSpacing:spacingBefore(wrongTarget[0]),
             readyPhaseAtGroup16ms:phase[16] == null ? null : +phase[16].toFixed(1),
             followLateHitRebases:capture.followRebases, followLateHitShiftMs:+capture.followRebaseMs.toFixed(1),
             longestAnimationFrame:capture.longestAnimationFrame,
             maxCursorStyleMs:capture.maxCursorStyleMs ?? 0,
             lastReadyVsFixedGridMs:+(ready.at(-1).t-ready[0].t-ready.at(-1).i*interval).toFixed(1),
-            firstUnexpectedWrong:events.find(e => e.wrong > Number(mistakes === 'each' || (e.i === 5 && mistakes === 'one'))) ?? null,
-            uncredited:capture.uncredited},null,2));
+            firstUnexpectedWrong, firstUnexpectedWrongSpacing:spacingBefore(firstUnexpectedWrong),
+            frameMode, frameReport, uncredited:capture.uncredited},null,2));
     } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

@@ -99,6 +99,8 @@ async function main() {
         assert(phone[2].y > phone[1].y);
         assert.deepEqual(phone.map(box => box.width), wide.map(box => box.width));
         assert(phone[0].x < wide[0].x);
+        const phoneWidth = await page.evaluate(() => GeometryEngine.getSvgViewBox().width);
+        assert(phone.every(bar => bar.x + bar.width <= phoneWidth), 'Book mode keeps the whole row in the narrow SVG');
         if (!await layout.isVisible()) await openDisplay();
         await spacing.selectOption('spacious');
         const spacious = await boxes();
@@ -130,8 +132,12 @@ async function main() {
         assert(await page.evaluate(() => {
             const target = AppState.expectedNotes.find(note => note.midi === 60);
             const marker = AppState.correctFeedbackHistory.find(note => note.midi === 60);
+            const source = target?.sourceNotes[0];
+            const display = GeometryEngine.feedbackAnchorCache?.get(source) ?? target?.anchor;
             return AppState.isPlaying && AppState.score.correct === 1 && target?.hit &&
-                target.anchor && marker?.anchor === target.anchor;
+                target.anchor === GeometryEngine.noteAnchorCache.get(source) &&
+                display && marker?.sourceNote === source && marker.anchor === display &&
+                Math.hypot(display.x - target.anchor.x, display.y - target.anchor.y) < .01;
         }), 'A partially played chord and its feedback survive the layout switch');
         await page.evaluate(() => {
             triggerVirtualKey(60, false, 'ui');

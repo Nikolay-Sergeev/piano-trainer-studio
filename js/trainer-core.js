@@ -425,12 +425,17 @@ function restoreDefaultPreferences({ reloadDevices = true } = {}) {
 // ===== Score renderer + transport primitives =====
 
 function createScoreRenderer(container) {
-    return new opensheetmusicdisplay.OpenSheetMusicDisplay(container, {
+    const renderer = new opensheetmusicdisplay.OpenSheetMusicDisplay(container, {
+        onXMLRead: preserveHiddenRestTiming,
         followCursor: false, // The notation pane owns scrolling, including barline turns.
         autoResize: false,
         drawTitle: true,
         cursorsOptions: [{ type: 0, color: '#4DAEEA', alpha: 0.4, follow: true }]
     });
+    // Match 1.9.7. OSMD 3's cross-staff curve runs through the rising heads
+    // in Mozart K.397 m53. Keep ordinary slurs and the source data intact.
+    renderer.EngravingRules.RenderSlursAcrossStaves = false;
+    return renderer;
 }
 let osmd = createScoreRenderer('osmd-container');
 
@@ -834,8 +839,6 @@ function scheduleNextWaitModeMetronomeTick(referenceTimeSec = null) {
     if (!AppState.isPlaying || AppState.countInActive || AppState.mode !== 'wait') return;
     if (!document.getElementById('check-metronome')?.checked) return;
 
-    const currentRunningBpm = Math.max(1, AppState.baseBpm * AppState.speedPercent);
-    const beatDurationSec = 60 / currentRunningBpm;
     const nowSec = Tone.now();
     const targetTimeSec = Number.isFinite(referenceTimeSec)
         ? Math.max(nowSec, referenceTimeSec)
@@ -850,9 +853,14 @@ function scheduleNextWaitModeMetronomeTick(referenceTimeSec = null) {
         if (!AppState.isPlaying || AppState.countInActive || AppState.mode !== 'wait') return;
         if (!document.getElementById('check-metronome')?.checked) return;
 
-        const isDownbeat = waitMetronomeBeatCounter === 0;
-        playMetronomeClick(isDownbeat);
+        // Let an imminent loop count-in own its first click. Sending both
+        // within one audio block can stop the synth and strand the count-in.
+        const countInAt = AppState.currentExpectedContext?.waitCountInAtSec;
+        if (!AppState.loopCountInEnabled || countInAt == null || targetTimeSec < countInAt - 0.050) {
+            playMetronomeClick(waitMetronomeBeatCounter === 0);
+        }
 
+        const beatDurationSec = 60 / Math.max(1, AppState.waitTempo.bpm);
         waitMetronomeBeatCounter = (waitMetronomeBeatCounter + 1) % Math.max(1, waitMetronomeNumerator || 4);
         waitMetronomeNextClickAtSec = targetTimeSec + beatDurationSec;
         scheduleNextWaitModeMetronomeTick(waitMetronomeNextClickAtSec);
@@ -866,6 +874,7 @@ function startWaitModeMetronome(measureIndex) {
         return;
     }
 
+    AppState.waitTempo ??= {baseBpm:AppState.baseBpm, bpm:AppState.baseBpm * AppState.speedPercent};
     waitMetronomeActiveMeasureIndex = Math.max(0, Number(measureIndex) || 0);
     waitMetronomeNumerator = getMetronomeTimeSignatureNumerator(waitMetronomeActiveMeasureIndex);
     waitMetronomeBeatCounter = 0;
@@ -899,7 +908,7 @@ function getMeasureTimingInfo(measureIndex) {
     };
 }
 
-function rebuildMeasureTimingCache() {
+function rebuildMeasureTimingCache(sourceMusicXml) {
     const cursor = osmd?.cursor;
     if (!cursor?.Iterator) {
         measureTimingCache = [];
@@ -911,6 +920,7 @@ function rebuildMeasureTimingCache() {
     const totalMeasures = osmd?.Sheet?.SourceMeasures?.length || 0;
     const nextStarts = new Array(totalMeasures).fill(null);
     const firstEvents = new Array(totalMeasures).fill(null);
+    const observeTempo = ScoreTempo.begin(osmd.Sheet, sourceMusicXml);
 
     cursor.reset();
     const safetyMax = 100000;
@@ -920,6 +930,7 @@ function rebuildMeasureTimingCache() {
     while (!cursor.Iterator.EndReached && safety < safetyMax) {
         const measureIndex = cursor.Iterator.CurrentMeasureIndex;
         const timestamp = cursor.Iterator.currentTimeStamp?.RealValue ?? null;
+        observeTempo(cursor.Iterator);
 
         if (firstEvents[measureIndex] == null && Number.isFinite(timestamp)) {
             firstEvents[measureIndex] = timestamp;
@@ -1441,7 +1452,7 @@ async function loadScoreIntoApp(rawData, {
             // OSMD can interpret a short malformed XML file as a URL and report an unrelated HTTP error.
             throw new Error('The score could not be read. Try a fresh MusicXML or MXL export.', { cause });
         }
-        // OSMD resets zoom on load. Restore the display scale before the first engraving.
+        // Apply the saved display scale even on a fresh replacement renderer.
         renderer.zoom = AppState.zoom;
         ScoreTies.bindSource(renderer.Sheet, sourceMusicXml);
         ScoreOrnaments.bindSource(renderer.Sheet, sourceMusicXml);
@@ -1449,7 +1460,7 @@ async function loadScoreIntoApp(rawData, {
         if (replacement) replacement.install(resetSession);
         else renderScoreAndRefreshGeometry();
         HandAssignment.deactivate();
-        initSongUI();
+        initSongUI(sourceMusicXml);
         await HandAssignment.initialize(canonicalOriginalMusicXml, transposeSourceRawData);
         InstrumentVisibility.bind(osmd);
 
@@ -1736,9 +1747,9 @@ function bindHandAssignmentControls() {
     rhAssign.addEventListener('change', handleChange);
 }
 
-function initSongUI() {
+function initSongUI(sourceMusicXml) {
     rebuildGlobalStaffIdentityMap();
-    rebuildMeasureTimingCache();
+    rebuildMeasureTimingCache(sourceMusicXml);
 
     const totalMeasures = osmd.GraphicSheet.MeasureList.length;
     for (const control of [loopMinSlider, loopMaxSlider, loopMinInput, loopMaxInput]) {
@@ -1746,13 +1757,7 @@ function initSongUI() {
         control.max = totalMeasures;
     }
     
-    if (osmd.Sheet.SourceMeasures.length > 0 && osmd.Sheet.SourceMeasures[0].TempoInBPM) {
-        AppState.baseBpm = osmd.Sheet.SourceMeasures[0].TempoInBPM;
-    } else {
-        AppState.baseBpm = 120; 
-    }
-    
-    updateTempo('percent', AppState.speedPercent * 100);
+    syncStepTempo(Math.round(AppState.speedPercent * 100));
     
     const stavesCount = osmd.GraphicSheet.MeasureList[0].length;
     const lhAssign = document.getElementById('assign-lh');
@@ -2343,13 +2348,16 @@ function updateVirtualKeyVisual(midi, state) {
     key.state = state;
 }
 
-function findSatisfiedOrSustainedMatchForMidi(midi) {
+function findSatisfiedOrSustainedMatchForMidi(midi, midiTime = null) {
     const alreadyHit = AppState.expectedNotes.find(n => n.midi === midi && n.hit);
     if (alreadyHit) {
         return { midi, staffId: alreadyHit.staffId, mIdx: alreadyHit.mIdx, source: 'already-hit' };
     }
 
-    const sustained = AppState.sustainedVisuals.find(n => n.midi === midi)
+    // A delayed visual timer must not swallow a fresh Follow attack that
+    // arrived after the visual sustain's original expiry.
+    const sustained = AppState.sustainedVisuals.find(n => n.midi === midi &&
+        !(midiTime != null && midiTime >= n.followReleaseMs))
         || AppState.visualNotesToStart.find(n => n.midi === midi);
     if (sustained) {
         return { midi, staffId: sustained.staffId, mIdx: sustained.mIdx ?? null, source: 'sustained-visual' };
@@ -2517,6 +2525,7 @@ function startVisualSustains() {
 
     const startOneVisual = (n) => {
         const vis = { midi: n.midi, handRole: n.handRole, staffId: n.staffId, mIdx: n.mIdx, endTimestamp: n.endTimestamp };
+        if (AppState.mode === 'follow') vis.followReleaseMs = performance.now() + n.durationMs;
         AppState.sustainedVisuals.push(vis);
 
         if (!((AppState.mode === 'wait' || AppState.mode === 'follow') && Number.isFinite(n.endTimestamp))) {
@@ -2895,6 +2904,12 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
     const owner = source === 'midi' ? inputChannel : source;
     if (isPressed) {
         const followAttackTime = AppState.isPlaying && AppState.mode === 'follow' ? Tone.now() : null;
+        let gatedMidiTime = null;
+        if (source === 'midi' && AppState.isPlaying && !AppState.countInActive && !AppState.ledCalibrationMode &&
+            (AppState.mode === 'wait' || AppState.mode === 'follow') && Number.isFinite(eventTime) && eventTime > 0) {
+            const age = performance.now() - eventTime;
+            if (age >= 0 && age <= MAX_QUEUED_MIDI_AGE_MS) gatedMidiTime = eventTime;
+        }
         AppState.pressedKeys.add(midi);
         const owners = liveInputNotes.get(midi) || new Map();
         if (owners.has(owner)) releaseLiveInputNote(midi, owner);
@@ -2937,6 +2952,9 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
                 renderVirtualKeyboard();
                 return;
             }
+            // A stalled page may deliver two real attacks before the first
+            // chord's transition timer runs. Complete only a due transition.
+            if (gatedMidiTime != null) AppState.currentExpectedContext?.advanceIfDue?.(gatedMidiTime);
             const expectedMatch = findExpectedMatchForMidi(midi);
             // A real target always wins. An optional ornament must not reserve
             // an attack that happens to have the same pitch on a later beat.
@@ -2945,7 +2963,7 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
                 renderVirtualKeyboard();
                 return;
             }
-            const sustainMatch = !expectedMatch ? findSatisfiedOrSustainedMatchForMidi(midi) : null;
+            const sustainMatch = !expectedMatch ? findSatisfiedOrSustainedMatchForMidi(midi, gatedMidiTime) : null;
             const repeatCarryReservation = (!expectedMatch && sustainMatch?.source === 'already-hit')
                 ? tryReserveSingleHandEarlyGrace(midi)
                 : null;
@@ -3013,7 +3031,7 @@ function triggerVirtualKey(midi, isPressed, source = 'midi', velocity = 100, eve
                 expectedMatch.hit = true;
                 ScoreOrnaments.hit(expectedMatch);
                 if (AppState.mode === 'wait' || AppState.mode === 'follow') {
-                    checkWaitModeAdvance(followAttackTime);
+                    checkWaitModeAdvance(followAttackTime, gatedMidiTime);
                 }
             }
         }
@@ -3080,7 +3098,7 @@ function releaseMidiInputNotes(keepChannel = null) {
 
 // ===== Trainer mode flow =====
 
-function checkWaitModeAdvance(attackTime = null) {
+function checkWaitModeAdvance(attackTime = null, gatedMidiTime = null) {
     if (!AppState.isPlaying || (AppState.mode !== 'wait' && AppState.mode !== 'follow') || !AppState.isAudioBusy) return;
 
     if (AppState.expectedNotes.length === 0) return; 
@@ -3118,9 +3136,11 @@ function checkWaitModeAdvance(attackTime = null) {
         const shouldFollow = AppState.mode === 'follow' && followInfo && Number.isFinite(followInfo.waitSeconds);
         if (shouldFollow) {
             const fullWaitSeconds = Math.max(0, followInfo.waitSeconds);
-            // On-time groups share a score clock. Only a late player starts a new grid.
-            // Judge lateness from when the target actually opened, before grading work.
-            const playerRemaining = followInfo.openedAt + fullWaitSeconds - satisfiedAt;
+            // Exclude MIDI delivery delay from the player's response time.
+            // Accompaniment, clicks and a genuinely late restart stay on Tone.
+            const elapsed = gatedMidiTime == null ? satisfiedAt - followInfo.openedAt
+                : Math.max(0, gatedMidiTime - followInfo.openedAtMs) / 1000;
+            const playerRemaining = fullWaitSeconds - elapsed;
             if (playerRemaining < fullWaitSeconds * FOLLOW_ME_MIN_WAIT_RATIO) {
                 AppState.anchorTime = satisfiedAt + fullWaitSeconds;
             }
@@ -3132,21 +3152,49 @@ function checkWaitModeAdvance(attackTime = null) {
                 Math.max(0, AppState.anchorTime - satisfiedAt),
                 followInfo.beatsToWait
             );
-            const delayMs = Math.max(0, Math.round((AppState.anchorTime - Tone.now()) * 1000));
-            schedulePlaybackTimeout(() => {
-                if (AppState.isPlaying && AppState.mode === 'follow') {
-                    advance();
-                }
-            }, delayMs);
+            // The first chord may itself arrive after the deadline. Preserve
+            // that deadline when comparing a second queued attack.
+            const remainingMs = (AppState.anchorTime - Tone.now()) * 1000;
+            const due = !loopRestart && AppState.currentExpectedContext ? performance.now() + remainingMs : null;
+            scheduleGatedAdvance(advance, Math.max(0, Math.round(remainingMs)), due);
             return;
         }
 
-        schedulePlaybackTimeout(() => {
-            if (AppState.isPlaying && AppState.mode === 'wait') {
-                advance();
-            }
-        }, loopRestart ? Math.max(0, loopRestart.waitSeconds * 1000) : 10);
+        if (loopRestart && AppState.mode === 'wait') {
+            AppState.currentExpectedContext.waitCountInAtSec = Tone.now() + loopRestart.waitSeconds;
+        }
+        const delayMs = loopRestart ? Math.max(0, loopRestart.waitSeconds * 1000) : 10;
+        const due = !loopRestart && gatedMidiTime != null ? gatedMidiTime + delayMs : null;
+        scheduleGatedAdvance(advance, delayMs, due);
     }
+}
+
+function scheduleGatedAdvance(advance, delayMs, dueMs) {
+    const context = AppState.currentExpectedContext;
+    const mode = AppState.mode;
+    const finish = () => {
+        if (context) delete context.advanceIfDue;
+        if (AppState.mode === mode && AppState.currentExpectedContext === context) advance();
+    };
+    const timer = schedulePlaybackTimeout(finish, delayMs);
+    if (dueMs == null || !context || osmd.cursor.Iterator.EndReached) return;
+
+    // Never jump over an unsatisfied group, a loop hold or a rest. An early
+    // Follow tap still uses the existing one-hand reservation path.
+    context.advanceIfDue = stamp => {
+        if (stamp < dueMs || mode !== AppState.mode || AppState.isAudioBusy ||
+            (mode === 'follow' && Tone.now() < AppState.anchorTime)) return;
+        if (!playbackTimeouts.delete(timer)) return; // cancelled or already consumed
+        clearTimeout(timer);
+        finish();
+    };
+}
+
+function scheduleSatisfiedGroup() {
+    // A carried attack satisfied this target as it opened, even if the
+    // zero-delay callback that dispatches accompaniment runs later.
+    const openedAt = AppState.followAdvanceInfo?.openedAtMs;
+    schedulePlaybackTimeout(() => checkWaitModeAdvance(null, openedAt), 0);
 }
 
 
@@ -3160,6 +3208,13 @@ function applyModeSettings() {
     const isWait = AppState.mode === 'wait';
     const isFollow = AppState.mode === 'follow';
 
+    if (isWait && !AppState.waitTempo && hasPlayableScore) {
+        // A typed BPM can be more precise than the displayed whole percent.
+        AppState.waitTempo = {baseBpm:AppState.baseBpm, bpm:Tone.Transport.bpm.value};
+    } else if (!isWait && AppState.waitTempo) {
+        AppState.waitTempo = null;
+        if (hasPlayableScore) updateTempo('percent', Math.round(AppState.speedPercent * 100), {fromScore:true});
+    }
     syncActiveHandStateFromMode();
 
     const practiceLeftToggle = document.getElementById('practice-lh');
@@ -3343,6 +3398,7 @@ function seekCompanionVisit(step) {
         osmd.cursor.Iterator.moveToNext();
     }
     globalThis.SpeedTrainer?.seek();
+    syncStepTempo();
     osmd.cursor.update();
     clearVisuals();
     handleAutoScroll(true);
@@ -3404,7 +3460,45 @@ function schedulePlaybackFrame(callback) {
     playbackFrames.add(id);
 }
 
+// Read the outgoing step before playbackLoop advances the iterator. A measure's
+// TempoInBPM can already contain the tempo of its final eighth note.
+function currentStepBpm() {
+    const it = osmd.cursor.Iterator;
+    const corrected = globalThis.ScoreTempo?.correction(osmd.Sheet, it);
+    if (corrected != null) return corrected;
+    const bpm = it.CurrentBpm;
+    if (osmd.Sheet.HasBPMInfo && Number.isFinite(bpm) && bpm > 0) {
+        // Before the first tempo instruction OSMD supplies its own default (100).
+        return it.CurrentTempoChangingExpression ? bpm : 120;
+    }
+    // Keep the trainer's written/inherited tempo fallback for unmarked scores
+    // and renderers that lack a usable iterator BPM. Never inherit from a seek.
+    const measures = osmd.Sheet.SourceMeasures;
+    for (let index = it.CurrentMeasureIndex; index >= 0; index--) {
+        const written = measures[index]?.TempoInBPM;
+        if (Number.isFinite(written) && written > 0) return written;
+    }
+    return 120;
+}
+
+// Loading a score and starting a training pass also set the speed, even if
+// the new score position happens to have the same BPM as the previous one.
+function syncStepTempo(percent) {
+    const bpm = currentStepBpm();
+    if (bpm === AppState.baseBpm && percent == null) return;
+    AppState.baseBpm = bpm;
+    // Keep the score rate for target lengths and playback. A Wait player's
+    // input may move the cursor, but only a manual edit changes the click.
+    if (AppState.mode === 'wait' && AppState.waitTempo && percent == null) return;
+    updateTempo('percent', percent ?? Math.round(AppState.speedPercent * 100), {fromScore:true});
+}
+
 function doCountInAndStart(callback) {
+    // On a loop the previous Wait pulse may still be pending. The first
+    // score step will start a fresh pulse after the count-in.
+    if (AppState.mode === 'wait') stopWaitModeMetronome();
+    AppState.countInActive = true;
+    syncStepTempo();
     const measures = osmd.Sheet.SourceMeasures;
     const measure = measures[osmd.cursor.Iterator.CurrentMeasureIndex];
     const meter = measure?.ActiveTimeSignature || measures[0]?.ActiveTimeSignature;
@@ -3412,11 +3506,9 @@ function doCountInAndStart(callback) {
     const denominator = Math.max(1, Number(meter?.Denominator) || 4);
     // Match the upcoming score beat. Wait ticks independently in quarter notes.
     const quartersPerClick = AppState.mode === 'wait' ? 1 : 4 / denominator;
-    const currentRunningBpm = (measure?.TempoInBPM || AppState.baseBpm) * AppState.speedPercent;
+    const currentRunningBpm = AppState.waitTempo?.bpm ?? AppState.baseBpm * AppState.speedPercent;
     const beatDurationSeconds = quartersPerClick * 60 / currentRunningBpm;
     let beatCount = 0;
-    
-    AppState.countInActive = true;
 
     function tick() {
         if (!AppState.isPlaying) {
@@ -3481,6 +3573,7 @@ document.getElementById('canvas-wrapper').addEventListener('click', (e) => {
         }
         globalThis.PracticeHistory?.interrupt();
         window.SpeedTrainer.seek();
+        syncStepTempo();
         osmd.cursor.update();
         handleAutoScroll(true);
         clearVisuals();
@@ -3663,6 +3756,7 @@ async function startPlaybackFromToolbar() {
         await ensureLiveAudioReady({ samples: needsSampledPlayback() });
         if (runId !== playbackRunId) return;
 
+        syncStepTempo();
         AppState.isPlaying = true;
         globalThis.CompanionPDF?.setBeatReview(false);
         renderFeedbackOverlay();
@@ -3689,7 +3783,7 @@ async function startPlaybackFromToolbar() {
             AppState.resumePending = false;
             osmd.cursor.show();
             handleAutoScroll(false, isFullscreenActive());
-            Tone.Transport.bpm.value = AppState.baseBpm * AppState.speedPercent;
+            Tone.Transport.bpm.value = AppState.waitTempo?.bpm ?? AppState.baseBpm * AppState.speedPercent;
             Tone.Transport.start();
             if (AppState.mode === 'wait' && document.getElementById('check-metronome')?.checked) {
                 startWaitModeMetronome(osmd?.cursor?.Iterator?.CurrentMeasureIndex ?? 0);
@@ -3884,6 +3978,7 @@ function resetPlaybackToLoopStart(fromToolbar) {
     }
     osmd.cursor.update();
     globalThis.SpeedTrainer?.reset();
+    syncStepTempo();
     globalThis.CompanionPDF?.resetBeats();
     handleAutoScroll(fromToolbar);
     AppState.ledPreviewTraversalIndex = -1;
@@ -3948,8 +4043,11 @@ function renderAuthoredSystems(width) {
                 pageWidth = Math.max(pageWidth, system.PositionAndShape.Size.width +
                     rules.PageLeftMargin + rules.SystemLeftMargin + rules.PageRightMargin + rules.SystemRightMargin);
             }
-            // OSMD sizes the SVG from the container and places credits from pageWidth.
-            container.style.width = Math.ceil(pageWidth * unit) + 'px';
+            // OSMD 3 snapshots the container width before building systems.
+            // Use the authored width for its SVG backend in this same render.
+            const pixels = Math.ceil(pageWidth * unit);
+            container.style.width = pixels + 'px';
+            if (typeof osmd.layoutContainerWidth === 'number') osmd.layoutContainerWidth = pixels;
             osmd.Sheet.pageWidth = pageWidth;
             position.call(this);
             for (const system of this.musicSystems) {
@@ -4087,7 +4185,7 @@ function syncTempoMetronomeDependentUi() {
 }
 
 function syncTempoPreviewFromPercent(value) {
-    const baseBpm = AppState.baseBpm || 120;
+    const baseBpm = AppState.waitTempo?.baseBpm ?? (AppState.baseBpm || 120);
     const previewPercent = Math.max(10, Math.min(200, parseInt(value, 10) || 100));
     const previewBpm = Math.round(baseBpm * (previewPercent / 100));
     speedSlider.value = previewPercent;
@@ -4095,9 +4193,9 @@ function syncTempoPreviewFromPercent(value) {
     bpmInput.value = previewBpm;
 }
 
-function updateTempo(source, value) {
+function updateTempo(source, value, {fromScore = false} = {}) {
     let newPercent, newBpm;
-    const baseBpm = AppState.baseBpm || 120;
+    const baseBpm = (!fromScore && AppState.waitTempo?.baseBpm) || AppState.baseBpm || 120;
 
     if (source === 'percent') {
         newPercent = Math.max(10, Math.min(200, parseInt(value) || 100));
@@ -4111,10 +4209,14 @@ function updateTempo(source, value) {
     speedInput.value = newPercent;
     bpmInput.value = newBpm;
     AppState.speedPercent = newPercent / 100;
-    Tone.Transport.bpm.value = newBpm;
+    if (AppState.mode === 'wait') {
+        // Keep typed BPM exact even if the associated percentage is rounded.
+        AppState.waitTempo = {baseBpm, bpm:source === 'bpm' ? newBpm : baseBpm * AppState.speedPercent};
+    }
+    Tone.Transport.bpm.value = AppState.waitTempo?.bpm ?? (fromScore ? baseBpm * AppState.speedPercent : newBpm);
     globalThis.PracticeUI?.sync();
 
-    if (AppState.isPlaying && !AppState.countInActive && AppState.mode === 'wait') {
+    if (!fromScore && AppState.isPlaying && !AppState.countInActive && AppState.mode === 'wait') {
         rebuildWaitModeMetronome(osmd?.cursor?.Iterator?.CurrentMeasureIndex ?? waitMetronomeActiveMeasureIndex);
     }
 }
@@ -4774,10 +4876,7 @@ function playbackLoop(startScoreClock = false) {
     
     const currentMeasure = osmd.Sheet.SourceMeasures[currentMeasureIdx];
     window.CompanionPDF?.position(osmd.cursor.Iterator);
-    if (currentMeasure && currentMeasure.TempoInBPM && currentMeasure.TempoInBPM !== AppState.baseBpm) {
-        AppState.baseBpm = currentMeasure.TempoInBPM;
-        updateTempo('percent', Math.round(AppState.speedPercent * 100));
-    }
+    syncStepTempo();
 
     const previousContext = AppState.currentExpectedContext;
     AppState.currentExpectedContext = {
@@ -4973,14 +5072,15 @@ function playbackLoop(startScoreClock = false) {
             AppState.isAudioBusy = true;
             AppState.pendingLoopRestart = { callback: finishLoop, waitSeconds };
             AppState.followAdvanceInfo = AppState.mode === 'follow' ? {
-                currentMeasureIdx, currentTimestamp, waitSeconds, beatsToWait, openedAt: Tone.now()
+                currentMeasureIdx, currentTimestamp, waitSeconds, beatsToWait, openedAt: Tone.now(), openedAtMs: performance.now()
             } : null;
             if (AppState.expectedNotes.every(note => note.hit)) {
-                schedulePlaybackTimeout(checkWaitModeAdvance, 0);
+                scheduleSatisfiedGroup();
             }
         } else {
             const delayMs = AppState.mode === 'follow'
                 ? Math.max(0, (playbackWindowStartSec + waitSeconds - Tone.now()) * 1000) : timeToWaitMs;
+            if (AppState.mode === 'wait') AppState.currentExpectedContext.waitCountInAtSec = Tone.now() + delayMs / 1000;
             schedulePlaybackTimeout(finishLoop, delayMs);
         }
         
@@ -5005,7 +5105,8 @@ function playbackLoop(startScoreClock = false) {
             currentTimestamp,
             waitSeconds,
             beatsToWait,
-            openedAt: Tone.now()
+            openedAt: Tone.now(),
+            openedAtMs: performance.now()
         } : null;
         
         if (AppState.expectedNotes.length > 0) {
@@ -5015,10 +5116,7 @@ function playbackLoop(startScoreClock = false) {
                 // a new expected group is built. In wait/follow modes, that means this step
                 // is already satisfied before any fresh keydown event occurs, so we need to
                 // advance immediately instead of deadlocking on an already-hit group.
-                schedulePlaybackTimeout(() => {
-                    if (!AppState.isPlaying || (AppState.mode !== 'wait' && AppState.mode !== 'follow')) return;
-                    checkWaitModeAdvance();
-                }, 0);
+                scheduleSatisfiedGroup();
             }
             // Otherwise engine waits for user input.
         } else {

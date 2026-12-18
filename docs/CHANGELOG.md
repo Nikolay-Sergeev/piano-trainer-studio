@@ -1,8 +1,58 @@
 # Change history and future update records
 
+## 2026-12-18 — LAN build 1.63-lan.13
+
+Merged upstream v1.63 through `b4cdd78` with OSMD 3, score tempo and rest handling, and queued MIDI grading. Retained the LAN library, Progress and fullscreen controls.
+
 ## 2026-12-16 — LAN build 1.62-rc.1-lan.12
 
 Merged upstream through `fef11d4`. The signed-in library now includes hand assignments in backups and remembers PDF beat guide and automatic note visibility. Fullscreen keeps mode selection, Reset and keyboard controls. When the toolbar is hidden, Pause and Exit stay on the score.
+
+## December 16, 2026 — Piano Trainer Studio v1.63
+
+Integrated `codex/osmd3` through `aad0ea4` into `main`. The [renderer and feedback review](OSMD3_RESULTS.md#decisions-and-next-checks) records the move to OSMD 3.0.0, indexed noteheads with the previous fallback, tempo along the played route, hidden rest handling, single early credit and queued input in Wait and Follow. The trainer retains its clock, grading positions and step cursor.
+
+The [stable release notes](RELEASE_NOTES.md) cover changes since v1.61 and v1.62-rc.1. Updated the manifest, embedded fallback, script revision and [hosting test](../tests/hosting-paths.cjs). See the [upgrade checks](DEVELOPMENT.md#release-rehearsal) and [remaining device checks](RELEASE_CHECKLIST.md).
+
+## December 16, 2026 — Queued MIDI in Wait and Follow on codex/osmd3
+
+Wait and Follow can now finish a due transition before grading the next timestamped MIDI attack. Follow accounts for delayed delivery and chords already complete at opening. The trainer keeps its existing late-player threshold and loop holds. [Tests and remaining limits](OSMD3_RESULTS.md#queued-input-in-wait-and-follow)
+
+## December 16, 2026 — Sustained practice comparison on codex/osmd3
+
+Added a [repeated-session test](DEVELOPMENT.md#sustained-practice-on-one-page) and input spacing details in the latency benchmark. [Comparison with main](OSMD3_RESULTS.md#sustained-practice-comparison) records grading, frame gaps, retained memory, timing and the remaining Wait and Follow risks. Tests and documentation only.
+
+## December 16, 2026 — Single credit for early input on codex/osmd3
+
+An early press can satisfy one independent target. Both hands sharing a piano note still receive [one credit with both markers](OSMD3_RESULTS.md#single-credit-for-early-input). Added tests for Realtime misses, Follow reattacks and reserved staff selection. No renderer, scheduler, expression, version or deployment change.
+
+## December 16, 2026 — Same-pitch grading investigation on codex/osmd3
+
+Added a [paired renderer and MIDI study](OSMD3_RESULTS.md#same-pitch-grading) for unisons, dotted chords, hand selection and missed-note review. Explained the A4 staff change and reproduced a separate early-credit defect on both versions. No application, vendor, version or deployment changes.
+
+## December 16, 2026 — Hidden rest timing in practice on codex/osmd3
+
+Enabled the [XML reading hook](OSMD3_RESULTS.md#hidden-rest-timing-in-practice) for confirmed oversized hidden rests. Mozart 44's 13 bass notes now enter at their written times. Added backup and transposition coverage and a [native reader comparison for OSMD upgrades](DEVELOPMENT.md#oversized-rest-investigation). The vendor bundle, playback clock, grading, app version and deployment are unchanged.
+
+## December 16, 2026 — Mozart 44 investigation on codex/osmd3
+
+Isolated [early bass grouping](OSMD3_RESULTS.md#mozart-44-and-oversized-rests) in both OSMD builds. Added browser comparisons, an independent MusicXML onset audit and an optional test of hidden rest spacing. No app, renderer, version or deployment change.
+
+## December 16, 2026 — Tempo interpretation and Wait click on codex/osmd3
+
+The [tempo checks](OSMD3_RESULTS.md#tempo-on-the-played-route) now cover unmarked endings, coda jumps, pass-specific sound tempos and mixed words and numbers. Wait keeps a steady metronome at the player's selected rate. A loop count-in owns a coincident click. Added whole-score tempo comparisons and simulated MIDI checks. The trainer still controls playback timing, grading and cursor advancement. No release, application version or deployment change.
+
+## December 16, 2026 — Iterator tempo on codex/osmd3
+
+The [tempo trial](OSMD3_RESULTS.md#iterator-tempo-trial) reads OSMD 3's BPM at each cursor step. The trainer still schedules the beat, takes input and advances the cursor. Mozart measure 34 now changes tempo on the final eighth. Automatic changes preserve the pending Wait click. Added tests for fractional tempos, count-ins, default tempo, speed, resume and a first ending that slows before the repeat. No application version or deployment change.
+
+## December 16, 2026 — Indexed feedback on codex/osmd3
+
+The [indexed marker trial](OSMD3_RESULTS.md#indexed-marker-trial) uses the rendered VexFlow head for correct and missed printed notes. The original geometry still decides which target receives credit and supplies fallback positions. Verified the double-sharp correction, forced fallback, same-pitch selection and the Mozart replay. The OSMD 3 timing issue remains open. No application version or deployment change.
+
+## December 15, 2026 — OSMD 3 experiment on codex/osmd3
+
+Recorded the 1.9.7 baseline and evaluated 3.0.0 with the existing feedback resolver. Added whole-score notehead comparison, paired marker previews, MIDI replay, timing and rendering probes. Adapted Book mode, Musette credits, cross-staff slurs, hand colors and saved split-chord choices. The [experiment log](OSMD3_RESULTS.md) records the remaining double-sharp error, changed tempo and staff selection, performance results and separate recommendations. No change to the application version, deployment or releases.
 
 ## December 15, 2026 — v1.62-rc.1
 

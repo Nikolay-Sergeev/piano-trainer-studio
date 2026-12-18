@@ -64,15 +64,16 @@ function renderScoreAndRefreshGeometry(afterLayout) {
 }
 
 // In the PianoXML Musette, OSMD splits an italic phrase and its closing
-// parenthesis across lines, then appends the footer. Change only the display
+// parenthesis across lines. Version 3 separates the footer. Change only the display
 // label so the original MXL and the identity of saved copies stay intact.
 function formatMusetteCredits(width) {
     const sheet = osmd.Sheet;
     if (sheet?.TitleString !== 'Musette in D') return;
     const original = 'BWV Anh 126 (\nAnna Magdelena Bach Notebook\n)\nPublic Domain (PianoXML typeset)';
     const subtitle = 'BWV Anh. 126\nAnna Magdalena Bach Notebook\nPublic Domain (PianoXML typeset)';
-    if (sheet.SubtitleString === original) sheet.SubtitleString = subtitle;
-    else if (sheet.SubtitleString !== subtitle) return;
+    if (sheet.SubtitleString === original || sheet.SubtitleString + '\n' + sheet.CopyrightString === original) {
+        sheet.SubtitleString = subtitle;
+    } else if (sheet.SubtitleString !== subtitle) return;
 
     // Fit the longest line and the right-aligned composer in a narrow pane.
     // Use absolute sizes so repeated zoom changes never accumulate spacing.
@@ -129,7 +130,7 @@ function resizePracticeNotation(displayTime, { widthOnly = false } = {}) {
 
     renderScoreAndRefreshGeometry(() => {
         for (const marker of markers) {
-            if (marker.sourceNote) marker.anchor = GeometryEngine.getNoteAnchor(marker.sourceNote, marker.measureIndex, marker.staffIndex);
+            if (marker.sourceNote) marker.anchor = GeometryEngine.getFeedbackAnchor(marker.sourceNote, marker.measureIndex, marker.staffIndex);
         }
         if (!Number.isFinite(displayTime)) return;
         const cursor = osmd.cursor, live = cursor.Iterator;
@@ -158,6 +159,7 @@ function resizePracticeNotation(displayTime, { widthOnly = false } = {}) {
 const GeometryEngine = {
     unitsToPx: 10,
     noteAnchorCache: new WeakMap(),
+    feedbackAnchorCache: new WeakMap(),
     anchorSources: new WeakMap(),
     measureBoxCache: new Map(),
     displayedMeasure: null,
@@ -166,6 +168,7 @@ const GeometryEngine = {
 
     invalidate() {
         this.noteAnchorCache = new WeakMap();
+        this.feedbackAnchorCache = new WeakMap();
         this.measureBoxCache.clear();
         this.measureHighlight?.remove();
         this.measureHighlight = null;
@@ -571,6 +574,64 @@ const GeometryEngine = {
         };
     },
 
+    // VexFlow sorts chord members before engraving. The XML order and the
+    // cursor position cannot identify an individual displaced head.
+    getIndexedNoteheadAnchor(sourceNote, graphicalNote) {
+        try {
+            if (!sourceNote || graphicalNote?.sourceNote !== sourceNote || sourceNote.isRest() ||
+                isPlaybackOnlyNote(sourceNote)) return null;
+            const index = graphicalNote.vfnoteIndex;
+            const chord = graphicalNote.vfnote?.[0]?.note_heads;
+            if (!Number.isInteger(index) || index < 0 || index !== graphicalNote.vfnote?.[1] ||
+                !chord?.[index]) return null;
+            const heads = graphicalNote.getNoteheadSVGs?.();
+            if (heads?.length !== chord.length) return null;
+            const head = heads[index], svg = this.getSvg();
+            if (!svg || !head?.isConnected || head.ownerSVGElement !== svg || !svg.contains(head) ||
+                !head.classList.contains('vf-notehead')) return null;
+
+            // OSMD can expose a group or a single path, including on a hidden staff.
+            for (let node = head; node; node = node.parentElement) {
+                const style = window.getComputedStyle(node);
+                if (style.display === 'none' || style.visibility === 'hidden' ||
+                    style.visibility === 'collapse' || style.opacity === '0') return null;
+                if (node === svg) break;
+            }
+            const box = head.getBBox();
+            if (!(box.width > 0 && box.height > 0)) return null;
+            const rootMatrix = svg.getScreenCTM(), headMatrix = head.getScreenCTM();
+            if (!rootMatrix || !headMatrix) return null;
+            const matrix = rootMatrix.inverse().multiply(headMatrix);
+            const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+            if (!Number.isFinite(determinant) || determinant === 0) return null;
+            const center = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(matrix);
+            return Number.isFinite(center.x) && Number.isFinite(center.y) ? {x:center.x, y:center.y} : null;
+        } catch (_) {
+            // A missing renderer API or detached SVG must not interrupt input.
+            return null;
+        }
+    },
+
+    // Paint only. The original getNoteAnchor result still governs same-pitch
+    // matching and is the fallback when a head cannot be identified safely.
+    cacheFeedbackAnchor(sourceNote, graphical, measureIndex, staffIndex, fallback) {
+        const center = this.getIndexedNoteheadAnchor(sourceNote, graphical);
+        const anchor = center ? {...center, measureIndex, staffIndex} : fallback;
+        if (!anchor) return null;
+        this.feedbackAnchorCache.set(sourceNote, anchor);
+        this.anchorSources.set(anchor, sourceNote);
+        return anchor;
+    },
+
+    getFeedbackAnchor(sourceNote, measureIndex, staffIndex) {
+        const cached = this.feedbackAnchorCache.get(sourceNote);
+        if (cached) return cached;
+        // Rebuild a historical marker after reflow or enabling feedback mid-chord.
+        const graphical = getGraphicalNote(sourceNote, measureIndex, staffIndex);
+        return this.cacheFeedbackAnchor(sourceNote, graphical, measureIndex, staffIndex, this.noteAnchorCache.get(sourceNote))
+            ?? this.getNoteAnchor(sourceNote, measureIndex, staffIndex);
+    },
+
     getNoteAnchor(sourceNote, measureIndex, staffIndex) {
         if (this.noteAnchorCache.has(sourceNote)) {
             const cached = this.noteAnchorCache.get(sourceNote);
@@ -640,6 +701,11 @@ const GeometryEngine = {
         if (anchor) {
             this.noteAnchorCache.set(sourceNote, anchor);
             this.anchorSources.set(anchor, sourceNote);
+            // Read the head alongside the existing geometry, before any MIDI
+            // input paints circles. Reading after each key forces SVG layout.
+            if (AppState.feedbackEnabled) {
+                this.cacheFeedbackAnchor(sourceNote, graphicalNote, measureIndex, staffIndex, anchor);
+            }
         }
         try {
             if (window.FeedbackDebug?.isDebugEnabled?.()) {
@@ -795,6 +861,7 @@ function enforceLooperBounds(followStart = false) {
         while (!osmd.cursor.Iterator.EndReached && osmd.cursor.Iterator.CurrentMeasureIndex < minLoop - 1) {
             osmd.cursor.Iterator.moveToNext();
         }
+        if (!AppState.isPlaying) syncStepTempo();
         osmd.cursor.update();
         handleAutoScroll(true);
     }
@@ -1190,7 +1257,13 @@ function drawFeedbackNote(midi, isCorrect, targetStaffId, forceMIdx = null, anch
 
 // A single hit can paint several distinct noteheads, even on different staves.
 function drawExpectedNoteFeedback(expected, isCorrect, measureIndex = expected.mIdx) {
-    const anchors = expected.anchors?.length ? expected.anchors : [expected.anchor];
+    if (!AppState.feedbackEnabled) return;
+    const printed = expected.sourceNotes?.map(note => {
+        const staff = expected.sourceStaffIds?.get(note) ?? expected.staffId;
+        return GeometryEngine.getFeedbackAnchor(note, measureIndex, staff - 1);
+    }).filter(Boolean);
+    // A missing member must not add a cursor marker beside a valid head.
+    const anchors = printed?.length ? printed : expected.anchors?.length ? expected.anchors : [expected.anchor];
     const painted = new Set();
     for (const anchor of anchors) {
         const key = anchor ? `${anchor.x}|${anchor.y}` : 'fallback';
@@ -1451,7 +1524,7 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
     AppState.outOfRangeCurrentNotes = Array.from(mergedOutOfRange.values());
     AppState.realtimeWrongPressInCurrentContext = false;
 
-    const consumedReservationMidis = [];
+    let creditedEarlyInput = false;
     AppState.expectedNotes.forEach(expected => {
         const reservation = AppState.earlyGraceReservations.get(expected.midi);
         if (!reservation) return;
@@ -1461,6 +1534,18 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
         const canCarryTap = !!reservation.allowTapCarry;
         if (!isStillHeld && !canCarryTap) return;
 
+        // The preview's staff may now be part of a shared piano or TAB target.
+        const staff = reservation.staffId;
+        if (staff != null && expected.staffId !== staff) {
+            const preferred = AppState.expectedNotes.find(n => n.midi === expected.midi &&
+                (n.staffId === staff || n.tabCopy?.staffId === staff ||
+                 n.sourceNotes.some(note => n.sourceStaffIds?.get(note) === staff)));
+            if (preferred && preferred !== expected) return;
+        }
+
+        // Consume this press before another independent target can claim it.
+        AppState.earlyGraceReservations.delete(expected.midi);
+        creditedEarlyInput = true;
         expected.hit = true;
         if (isStillHeld) {
             AppState.heldCorrectNotes.set(expected.midi, expected.staffId);
@@ -1470,7 +1555,6 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
         AppState.score.correct++;
         globalThis.PianoPractice?.grade(1, 0, 0);
         globalThis.PracticeHistory?.input(reservation.inputSource);
-        consumedReservationMidis.push(expected.midi);
     });
 
     if (AppState.earlyGraceReservations.size > 0) {
@@ -1482,13 +1566,13 @@ function buildExpectedNotesFromEntries(entries, currentMeasureIdx, currentTimest
                 && reservation.timestamp === currentTimestamp
                 && !AppState.expectedNotes.some(expected => expected.midi === midi);
 
-            if (isPastTarget || isCurrentTargetWithoutExpected || consumedReservationMidis.includes(midi)) {
+            if (isPastTarget || isCurrentTargetWithoutExpected) {
                 AppState.earlyGraceReservations.delete(midi);
             }
         }
     }
 
-    if (consumedReservationMidis.length > 0) {
+    if (creditedEarlyInput) {
         updateScoreDisplay();
     }
 

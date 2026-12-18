@@ -11,6 +11,8 @@ The [developer index](README.md) links subsystem guides. The [October 20 review]
 - Public site: https://www.pianotrainerstudio.com/
 - GitHub Pages address: https://ztbishop.github.io/piano-trainer-studio/
 - The website deploys from `codex/production`. Development continues on `main`. See [website and release controls](DEVELOPMENT.md#version-and-release-policy) before publishing.
+- `main` uses [OSMD 3.0.0](OSMD3_RESULTS.md#decisions-and-next-checks) for v1.63. OSMD supplies the engraving and iterator steps. The trainer checks [tempo along the played route](PRACTICE_ENGINE.md#repeats-meter-ties-and-metronome), controls its clock and step cursor, and keeps the Wait metronome at the player's setting.
+- [Indexed feedback](RENDERING_AND_TRANSPOSE.md#coordinate-and-identity-conventions) places markers on individual SVG heads. The existing matching positions still govern grading and provide the fallback. The [hidden rest correction](RENDERING_AND_TRANSPOSE.md#hidden-rests-in-extended-measures) operates on OSMD's XML copy, preserving original MXL data and vendor files. [Check for a native fix before upgrading OSMD](DEVELOPMENT.md#oversized-rest-investigation).
 - The user develops in VS Code and uses Live Server for browser/WebMIDI testing.
 - Follow the [commit, push, and LAN deployment policy](../AGENTS.md#commit-push-deploy-and-completion-handoff) for completed updates.
 - Earlier ChatGPT project history was titled **Piano Trainer**. Relevant decisions should be recorded here or in the appropriate current document so new chats do not depend on recovering that history.
@@ -52,7 +54,7 @@ The [developer index](README.md) links subsystem guides. The [October 20 review]
 
 - This is a static app using ordered classic scripts/shared globals, not a bundled framework application.
 - Scores are stored in IndexedDB and settings in localStorage. Guarded preference access supports session-only operation with a warning when storage fails; unavailable libraries retain direct file/demo access without pretending scores were saved. Different browser origins have separate data; there is no account/cloud synchronization.
-- Timing remains iterator-driven with an accumulated realtime anchor. Browser timers and complex structural navigation remain important regression areas; no scheduler rewrite is planned by default.
+- The trainer schedules iterator steps with an accumulated realtime anchor. Retest browser timers and complex structural navigation when changing timing. Keep the current scheduler unless a redesign is requested.
 - Rendering relies on OSMD/VexFlow internals and stabilized feedback geometry heuristics. See `../AGENTS.md` for strict protections.
 - Regression scripts run individually from `tests/`. The [browser grading benchmark](DEVELOPMENT.md#midi-grading-latency-benchmark) simulates MIDI input, and the [CPU-stall test](DEVELOPMENT.md#timestamped-midi-during-a-cpu-stall) checks delayed delivery. Physical piano response, audible timing and LED output are covered by the [manual regression checklist](DEVELOPMENT.md#manual-regression-checklist).
 - Existing guidance uses MIDIWeb for iPad/iPhone MIDI. The DDP bridge binds to localhost on the computer running it; LAN app hosting does not expose that bridge to another device.
