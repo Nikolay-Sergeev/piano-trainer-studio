@@ -139,7 +139,7 @@ function closeScoreTools() {
 }
 
 document.addEventListener('click', event => {
-    if (!event.target.closest('.scores-tools')) closeScoreTools();
+    if (!event.target.closest('.scores-tools, .guide-help')) closeScoreTools();
 });
 scoresPanel?.addEventListener('click', event => {
     // Clearing markings updates the open PDF menu, including on cancellation.
@@ -160,9 +160,10 @@ scoresPanel?.addEventListener('keydown', event => {
 });
 async function openScoresPanel(launcher, demos = false) {
     AppState.scoreLibraryView = demos ? 'scores' : 'folders';
+    // A fresh visit starts in browse mode, with individual actions available.
+    setFolderLibraryManageMode(false);
+    setScoreLibraryManageMode(false);
     if (demos) {
-        setFolderLibraryManageMode(false);
-        setScoreLibraryManageMode(false);
         AppState.scoreLibrarySelectedFolderId = '__demos__';
         AppState.scoreLibrarySearch = '';
     }
@@ -285,7 +286,8 @@ function isAnyToolbarPanelOpen() {
 document.addEventListener('click', (e) => {
     if (
         e.target.matches('input[type=file]') ||
-        e.target.closest('#scores-panel') ||
+        // A folder action may replace its button before this click reaches document.
+        e.composedPath().includes(scoresPanel) ||
         e.target.closest('#options-overlay') ||
         fullscreenModePopup.contains(e.target) ||
         e.target.closest('#tempo-popup') ||
@@ -300,7 +302,7 @@ document.addEventListener('click', (e) => {
         e.target.closest('.scores-action-menu-overlay') ||
         e.target.closest('.scores-folder-picker-overlay') ||
         e.target.closest('.scores-folder-dialog') ||
-        e.target.closest('.scores-save-dialog')
+        e.target.closest('.scores-save-dialog, .trainer-import')
     ) {
         return;
     }

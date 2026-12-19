@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-19 — LAN build 1.64-lan.14
+
+Merged upstream v1.64 through `fed5a0d`. Signed-in libraries support independent score copies, selected Trainer File exports, import review and PDF detachment. Copies retain their own loops, hand assignments and PDF markings.
+
 ## 2026-12-18 — LAN build 1.63-lan.13
 
 Merged upstream v1.63 through `b4cdd78` with OSMD 3, score tempo and rest handling, and queued MIDI grading. Retained the LAN library, Progress and fullscreen controls.
@@ -7,6 +11,46 @@ Merged upstream v1.63 through `b4cdd78` with OSMD 3, score tempo and rest handli
 ## 2026-12-16 — LAN build 1.62-rc.1-lan.12
 
 Merged upstream through `fef11d4`. The signed-in library now includes hand assignments in backups and remembers PDF beat guide and automatic note visibility. Fullscreen keeps mode selection, Reset and keyboard controls. When the toolbar is hidden, Pause and Exit stay on the score.
+
+## December 18, 2026 — PDF line edges and gaps
+
+In [Mark measures](COMPANION_PDF.md#after-saving-boxes), trim either end of a printed line or tap a shared divider to leave a gap between measures. Beat estimates follow the edited boxes. Score timing and measure numbers stay the same.
+
+## December 18, 2026 — Lesson Bridge PDF positions
+
+[Lesson Bridge](SCORES_AND_STORAGE.md#lesson-bridge) can now send measure boxes and precise note positions with a score and PDF. The receiver checks the files and positions, keeps manual corrections and falls back to normal PDF setup when needed. [Protocol and sender handoff](LESSON_BRIDGE.md)
+
+## December 18, 2026 — Player guide and contextual help
+
+The [Five White Keys exercise](../README.md#built-in-pdf-tools) now pairs the demo with a downloadable page and shows how to check the cursor, fix two whole notes and save the result. Scores and Settings open the PDF and LED guides directly. Both Help entry points use the same short README exercise. [Guide and menu checks](DEVELOPMENT.md#player-guides-and-quick-start)
+
+## December 18, 2026 — Auto Beam
+
+**Display → Layout & spacing** now groups short notes automatically for scores without written beams. Turn **Auto Beam** off to keep individual flags. The browser remembers your choice and includes it in settings backups. [Scope and behavior](RENDERING_AND_TRANSPOSE.md#auto-beam)
+
+## December 17, 2026 — Lesson Bridge
+
+Use [Lesson Bridge](SCORES_AND_STORAGE.md#lesson-bridge) to send a digital score and optional PDF to an open Piano Trainer tab. Sending a score replaces the current score immediately. A PDF sent alone attaches to the open score. Playback stays stopped until you press **Play**. Choose **Save to Library** to keep the lesson.
+
+## December 17, 2026 — Transpose spelling and grading
+
+Transposed scales keep their letter names relative to the new key. Written accidentals follow the pitch, including double sharps and flats. In Bach’s Musette up one semitone, the last right-hand note in measure 13 now displays, plays and grades as E♭5. Reapply the shift from the original if a previously saved copy contains wrong signs. [Behavior](RENDERING_AND_TRANSPOSE.md#transposition-data-flow) · [Checks for issue #11](DEVELOPMENT.md#transpose-spelling-checks)
+
+## December 16, 2026 — Settings backup range compatibility
+
+Older integer settings import at the nearest current limit. A 200% score zoom from v1.0.7 restores as 150% and the other preferences in the file still import. Malformed settings, including invalid loop bounds and MIDI note keys, still fail validation. [Import behavior](SCORES_AND_STORAGE.md#settings-backup-validation-and-compatibility) · [Regression checks](DEVELOPMENT.md#settings-backup-validation-checks)
+
+## December 16, 2026 — Early attacks in Realtime
+
+A fresh press up to 50 ms before the next step can now count even after a long rest or on a repeated pitch. The [allowance](PRACTICE_ENGINE.md#early-input-and-follow-me-waits) shrinks for closely spaced notes. [Regression checks](DEVELOPMENT.md#realtime-early-attacks) covered the cutoff and replayed all six score collections.
+
+## December 16, 2026 — Optional hidden pitches and score checks
+
+Playing a hidden pitch at its written step could reduce accuracy even though skipping it earned full credit. [Practice grading](PRACTICE_ENGINE.md#matching-and-scoring) now accepts either choice in all three modes. The [headless score checks](DEVELOPMENT.md#headless-score-collections) compare onsets, performed steps, simulated MIDI and painted feedback with the rendered music. No engraving or scheduler changes.
+
+## December 16, 2026 — Development and website branches
+
+After v1.63, routine development moved to `dev` and `main` became the GitHub Pages source. GitHub briefly defaulted to `dev` before returning to `main` so **Code → Download ZIP** on the repository home page delivers the stable build. The [approval process](DEVELOPMENT.md#version-and-release-policy) uses an owner-controlled pull request for each deployment. The merged OSMD, Salamander and former production branches were retired. The site stayed at `b4cdd78` throughout the switch.
 
 ## December 16, 2026 — Piano Trainer Studio v1.63
 
@@ -201,7 +245,7 @@ The `1.61-lan.11` build incorporates upstream through `83032a7`. Review measures
 
 ## December 13, 2026 — PDF beat placement and fullscreen
 
-The [horizontal beat guide](COMPANION_PDF.md#beat-guide-trial-and-guitar-trainer-handoff) can use printed MusicXML positions without Audiveris. The fullscreen button keeps its touch area with a transparent background and a dimmer icon while idle.
+The [horizontal beat guide](COMPANION_PDF_NOTES.md#beat-guide-trial-and-guitar-trainer-handoff) can use printed MusicXML positions without Audiveris. The fullscreen button keeps its touch area with a transparent background and a dimmer icon while idle.
 
 ## December 13, 2026 — Review automatic measure corrections
 
@@ -217,7 +261,7 @@ When the MusicXML includes matching print layout, [Show issue](COMPANION_PDF.md#
 
 ## December 12, 2026 — PDF beat line and note cursor
 
-The [horizontal beat guide](COMPANION_PDF.md#beat-guide-trial-and-guitar-trainer-handoff) can adjust uneven spacing from the digital score and five-line notation. A separate optional note cursor dialog collects Audiveris setup, import, scan reuse, edits and clearing. Desktop Chrome checks cover the reader and cursor workflow. Physical piano and tablet testing remain open.
+The [horizontal beat guide](COMPANION_PDF_NOTES.md#beat-guide-trial-and-guitar-trainer-handoff) can adjust uneven spacing from the digital score and five-line notation. A separate optional note cursor dialog collects Audiveris setup, import, scan reuse, edits and clearing. Desktop Chrome checks cover the reader and cursor workflow. Physical piano and tablet testing remain open.
 
 ## December 12, 2026 — Review past attempts and transfer practice data
 

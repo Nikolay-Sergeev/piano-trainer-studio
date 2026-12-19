@@ -77,7 +77,10 @@ test('account isolation, exact score and PDF bytes, atomic changes, attempt retr
         assert.equal(score.checksum, digest(xml));
         const again = await (await status(await call('scores', 'POST', { ...scoreRequest, reuseMatching: true }), 201)).json();
         assert.equal(again.id, score.id);
-        const copy = await (await status(await call('scores', 'POST', { ...scoreRequest, title: 'Arrangement' }), 201)).json();
+        const copy = await (await status(await call('scores', 'POST', { ...scoreRequest, title: 'Arrangement', copyId: 'independent-copy' }), 201)).json();
+        assert.equal(copy.copyId, 'independent-copy');
+        await status(await call('scores', 'POST', { ...scoreRequest, copyId: copy.copyId }), 409);
+        await status(await call('scores', 'POST', { ...scoreRequest, copyId: 'bad' }), 400);
         assert.notEqual(copy.id, score.id);
         assert.equal(readdirSync(join(data, 'scores')).length, 1);
         await status(await call('scores', 'POST', { fileName: 'Demo.mxl', fileType: 'mxl', data: mxl.toString('base64') }), 201);

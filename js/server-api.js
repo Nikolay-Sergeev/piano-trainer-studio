@@ -65,7 +65,9 @@
         const guess = start[0] === 255 && start[1] === 254 || start[0] === 60 && start[1] === 0 ? 'utf-16le'
             : start[0] === 254 && start[1] === 255 || start[0] === 0 && start[1] === 60 ? 'utf-16be'
             : String.fromCharCode(...start).match(/^\s*<\?xml[^?]*\bencoding\s*=\s*["']([\w-]+)["']/i)?.[1] || 'utf-8';
-        return new TextDecoder(encoding || guess, { fatal: true }).decode(bytes);
+        // Some exporters label ordinary UTF-8 bytes as UTF-16.
+        const mislabeled = start[0] !== 0 && start[1] !== 0 && start[0] !== 255 && start[0] !== 254 && /^utf-?16/i.test(guess);
+        return new TextDecoder(encoding || (mislabeled ? 'utf-8' : guess), { fatal: true }).decode(bytes);
     }
 
     window.PianoAPI = { request, state, session, setPreference, flushPreferences, updateStatus, xmlText };

@@ -29,3 +29,6 @@ docs/*
 !docs/UI_CONTROLS.md
 !docs/SCORES_AND_STORAGE.md
 !docs/MIDI_AUDIO_LED.md
+
+!docs/examples/five-white-keys.pdf
+!docs/screenshots/five-white-keys-pdf.png

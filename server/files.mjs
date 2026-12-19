@@ -15,7 +15,7 @@ export function decodeXml(bytes) {
     else if (bytes[0] === 254 && bytes[1] === 255 || bytes[0] === 0 && bytes[1] === 60) encoding = 'utf-16be';
     else {
         const declared = bytes.subarray(0, 256).toString('latin1').match(/^\s*<\?xml[^?]*\bencoding\s*=\s*["']([\w-]+)["']/i)?.[1];
-        if (declared) encoding = declared.toLowerCase();
+        if (declared && !/^utf-?16/i.test(declared)) encoding = declared.toLowerCase();
     }
     try {
         const decoder = new TextDecoder(encoding, { fatal: true });

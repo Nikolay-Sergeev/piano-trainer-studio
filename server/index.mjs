@@ -21,6 +21,7 @@ const mime = {
 const isStatic = path => /^\/(?:assets|js)\/(?:[A-Za-z0-9_][A-Za-z0-9_.@-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.@-]*$/.test(path) ||
     ['/style.css', '/version.json', '/site.webmanifest', '/service-worker.js', '/quick-start.html',
      '/README.html', '/README.md', '/docs/LED-Setup.html', '/docs/LED-Setup.md', '/docs/COMPANION_PDF.md',
+     '/docs/examples/five-white-keys.pdf', '/docs/screenshots/five-white-keys-pdf.png',
      '/docs/UI_CONTROLS.md', '/docs/SCORES_AND_STORAGE.md', '/docs/MIDI_AUDIO_LED.md'].includes(path);
 
 function redirect(res, target) {

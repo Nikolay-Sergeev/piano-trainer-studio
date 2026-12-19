@@ -245,10 +245,10 @@
         return runScoreOpen(async () => {
             try {
                 const demo = id.startsWith('demo-') ? (await ScoreLibrary.getDemoScores()).find(score => score.demoId === id) : null;
-                const score = demo || await ScoreLibrary.getScoreById(id);
+                const score = demo || await ScoreLibrary.separateLegacyCopies(await ScoreLibrary.getScoreById(id));
                 await navigate('practice');
                 await loadScoreIntoApp(score.rawData, { ...score, libraryScoreId: demo ? null : score.id,
-                    libraryPdf: score.pdf, originalBytes: score.originalBytes, resumeLoop: config });
+                    libraryCopyId: score.copyId, libraryPdf: score.pdf, originalBytes: score.originalBytes, resumeLoop: config });
                 if (config) restore(config);
             } catch (error) { api.updateStatus(error.message); }
         });

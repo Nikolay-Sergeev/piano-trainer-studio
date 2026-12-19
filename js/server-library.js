@@ -58,7 +58,7 @@
         },
         async findMatchingScore(rawData, scores = null, originalBytes = null, preferredId = null) {
             const matches = await this.matchingScores(rawData, scores || await this.getAllScores(), originalBytes);
-            return matches.find(row => row.id === preferredId) || matches[0] || null;
+            return matches.find(row => row.id === preferredId) || matches.find(row => !row.copyId) || matches[0] || null;
         },
         async saveCandidates(source) {
             const { scores, revision } = await catalog();
@@ -72,12 +72,47 @@
             if (deleteFolders.length) await send('library/batch', { deleteFolders, includingScores: true });
             return deleteFolders.length;
         },
-        async saveScore({ attachment, expectedMatch, revision, ...score }) {
+        async separateLegacyCopies(source) {
+            if (source.copyId) return source;
+            const {scores, revision} = await catalog();
+            const rows = scores.filter(row => row.checksum === source.checksum && !row.copyId)
+                .sort((a,b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+            if (!rows.some(row => row.id === source.id)) return this.getScoreById(source.id);
+            if (rows.length < 2) return source;
+            const updates = rows.slice(1).map(({id}) => ({id, copyId:'legacy-' + scoreContentFingerprint(id,'saved-edition-v1')}));
+            await send('library/batch', {revision, scores:updates});
+            for (const update of updates) {
+                const warning = await PracticeTransfer.copyPreferences(source, {...source, ...update});
+                if (warning) api.updateStatus(warning);
+            }
+            return Object.assign(source, updates.find(row => row.id === source.id));
+        },
+        async duplicateScore(id) {
+            const source = await this.separateLegacyCopies(await this.getScoreById(id));
+            const {scores, revision} = await catalog();
+            const record = encodeRecord(source);
+            delete record.id;
+            delete record.mergeIds;
+            Object.assign(record, {copyId:makeLibraryId(), title:this.copyTitle(source.title,scores),
+                createdAt:Date.now(), lastOpenedAt:null, revision});
+            if (source.pdf) record.pdfData = binary((await this.getPdf(source.pdf.hash)).bytes);
+            const copy = await send('scores', record);
+            return {source, copy:{...copy, rawData:source.rawData}};
+        },
+        async detachPdf(id, hash) {
+            const {scores, revision} = await catalog();
+            if (scores.find(row => row.id === id)?.pdf?.hash !== hash) return false;
+            await send('library/batch', {revision, scores:[{id, removePdf:true}]});
+            return true;
+        },
+        async saveScore({ attachment, expectedMatch, revision, copy, ...score }) {
+            if (copy) score.copyId = makeLibraryId();
             const id = score.reuseMatching && expectedMatch?.id;
             const record = encodeRecord({ ...score, ...(id ? { id } : {}) });
             if (attachment && score.reuseMatching) record.revision = revision;
             if (attachment) Object.assign(record, { pdf: attachment.pdf, pdfData: binary(await attachment.file.arrayBuffer()) });
-            return send('scores', record);
+            const saved = await send('scores', record);
+            return {...saved, rawData:score.rawData};
         },
         async getPdf(hash) {
             const response = await request(`pdfs/${esc(hash)}`, { response: 'raw' });
@@ -103,9 +138,9 @@
             if (deleteScores.length) await send('library/batch', { deleteScores });
             return deleteScores.length;
         },
-        async readMergeSnapshot(withPdfs = false, folderId = null) {
+        async readMergeSnapshot(withPdfs = false, includesScore = () => true) {
             const snapshot = await catalog();
-            const selected = folderId ? snapshot.scores.filter(score => score.folderId === folderId) : snapshot.scores;
+            const selected = snapshot.scores.filter(includesScore);
             const scores = await bulkLoad(selected);
             if (!withPdfs) return { ...snapshot, scores };
             const hashes = [...new Set(scores.flatMap(score => score.pdf ? [score.pdf.hash] : []))];
@@ -113,12 +148,13 @@
             for (let i = 0; i < hashes.length; i += 4) pdfs.push(...await Promise.all(hashes.slice(i, i + 4).map(hash => this.getPdf(hash))));
             return { ...snapshot, scores, pdfs };
         },
-        async applyBackupMerge(prepared, choices = {}) {
+        async applyBackupMerge(prepared, choices = {}, openAfterImport = false) {
             const plan = this.planBackupMerge(prepared, choices);
-            const { folders, scores } = this.buildMergeChanges(plan, prepared.snapshot);
+            const { folders, scores, openId } = this.buildMergeChanges(plan, prepared.snapshot);
             const pdfs = {};
-            const changes = scores.map(({ record, added, pdf }) => {
+            const changes = scores.map(({ record, added, pdf, replace }) => {
                 const encoded = encodeRecord(added ? record : { id: record.id, mergeIds: record.mergeIds });
+                if (replace) encoded.title = record.title;
                 if (pdf) {
                     pdfs[pdf.hash] ||= binary(prepared.incoming.pdfs.get(pdf.hash));
                     encoded.pdf = pdf;
@@ -127,6 +163,7 @@
             });
             await send('library/batch', { revision: prepared.snapshot.revision, folders: folders.map(row => row.record), scores: changes, pdfs });
             const result = { added: plan.added, skipped: plan.skipped, foldersAdded: plan.foldersAdded, foldersReused: plan.foldersReused };
+            if (openAfterImport && plan.scoreRows.length === 1) result.openId = openId;
             if (prepared.practice) {
                 try {
                     result.practice = PracticeTransfer.merge(prepared.practice, true);

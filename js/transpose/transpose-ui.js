@@ -164,6 +164,7 @@
                 originalBytes: AppState.currentScoreOriginalBytes,
                 demoId: AppState.currentPracticeDemoId,
                 libraryId: AppState.currentScoreLibraryId,
+                copyId: AppState.currentScoreCopyId,
                 title: AppState.currentScoreTitle,
                 companion: window.CompanionPDF?.transposeSnapshot()
             };
@@ -172,6 +173,7 @@
                 fileName: originalName.replace(/\.(mxl)$/i, '.musicxml'),
                 fileType: 'musicxml',
                 title: source.title,
+                libraryCopyId: source.copyId,
                 originalRawData: source.rawData,
                 originalFileName: AppState.currentScoreOriginalFileName || AppState.currentScoreFileName,
                 originalFileType: AppState.currentScoreOriginalFileType || AppState.currentScoreFileType,
@@ -202,6 +204,7 @@
                 libraryScoreId: original.libraryId,
                 originalBytes: original.originalBytes,
                 demoId: original.demoId,
+                libraryCopyId: original.copyId,
                 title: original.title,
                 skipTransposeReset: true
             });

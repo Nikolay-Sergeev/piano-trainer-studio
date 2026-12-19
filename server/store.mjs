@@ -251,6 +251,13 @@ export class Store {
             ensure(previous, 'Score not found.', 404);
             metadata = scoreMetadata(record, previous);
         }
+        if (own(record, 'copyId')) {
+            ensure(typeof record.copyId === 'string' && /^[a-z0-9-]{8,100}$/i.test(record.copyId), 'Invalid copy identity.');
+            ensure(!previous?.copyId || previous.copyId === record.copyId, 'Copy identity changed.', 409);
+            const conflict = this.db.prepare("SELECT 1 FROM scores WHERE user_id=? AND id<>? AND json_extract(metadata,'$.copyId')=? LIMIT 1").get(user, key, record.copyId);
+            ensure(!conflict, 'Copy identity already in use.', 409);
+            metadata.copyId = record.copyId;
+        }
         if (pdf) {
             const alias = this.db.prepare('SELECT pdf_hash FROM scores WHERE user_id=? AND pdf_alias=? LIMIT 1').get(user, pdf.metadata.hash);
             ensure(!alias || alias.pdf_hash === pdf.descriptor.hash, 'PDF fingerprint is already used by a different file.', 409);
