@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
 
+const signedIn = process.env.PT_TEST_SIGNED_IN === '1';
+
 async function dragHandle(page,handle,dx,dy) {
   await handle.scrollIntoViewIfNeeded();
   const b=await handle.boundingBox();
@@ -32,6 +34,19 @@ async function checkRowEdges(page,readBoxes) {
   assert.equal(await draft.count(),2);
   assert.equal(await starts.count(),1);
   assert.equal(await ends.count(),1);
+  await page.locator('#pdf-boxes .pdf-barline').first().press('Enter');
+  const draftEdge=page.locator('#pdf-boxes [data-gap-edge="end"]');
+  const widthBeforeGap=await draft.first().evaluate(el=>parseFloat(el.style.width));
+  await draftEdge.press('ArrowLeft');
+  assert(await draftEdge.evaluate(el=>el===document.activeElement));
+  assert((await draft.first().evaluate(el=>parseFloat(el.style.width)))<widthBeforeGap);
+  assert.deepEqual(await readBoxes(),before,'a gap preview must not change saved boxes');
+  await el('cancel').click();
+  await el('find-page').click();
+  await el('use').waitFor();
+  const visiblePage=await el('scroll').boundingBox();
+  assert(visiblePage.height >= (await el('view').boundingBox()).height * .29,
+    'Wrapped instructions must leave room for dragging the PDF handles');
   const neighbor=await draft.nth(1).getAttribute('style');
   await dragHandle(page,first,(await draft.first().boundingBox()).width+10,0);
   assert.equal(await draft.first().evaluate(el=>parseFloat(el.style.width)),.5);
@@ -43,6 +58,10 @@ async function checkRowEdges(page,readBoxes) {
   assert.equal(await draft.last().evaluate(el=>el.style.left),divider);
   assert.equal(await draft.first().getAttribute('style'),trimmed);
   assert.deepEqual(await readBoxes(),before,'a draft must not change saved boxes');
+  const height=await draft.first().evaluate(el=>parseFloat(el.style.height));
+  await page.locator('#pdf-boxes [data-height-edge$="-bottom"]').first().press('ArrowDown');
+  assert((await draft.first().evaluate(el=>parseFloat(el.style.height)))>height);
+  assert.deepEqual(await readBoxes(),before,'a height preview must not change saved boxes');
   await el('action').selectOption('split');
   assert.equal(await starts.count(),0);
   assert.equal(await ends.count(),0);
@@ -127,19 +146,6 @@ async function checkRowRepair(page,readBoxes) {
   const before=await readBoxes();
   const handle=edge=>page.locator('#pdf-boxes [data-height-edge$="-'+edge+'"]').first();
   await row();await split();
-  await el('action').selectOption('draw');
-  const draft=page.locator('#pdf-boxes .pdf-box').first();
-  const originalHeight=(await draft.boundingBox()).height;
-  await handle('bottom').press('ArrowDown');
-  assert((await draft.boundingBox()).height>originalHeight);
-  assert.deepEqual(await readBoxes(),before,'a height preview must not change saved boxes');
-  const originalWidth=(await draft.boundingBox()).width;
-  await page.locator('#pdf-boxes .pdf-barline').press('Enter');
-  const edge=page.locator('#pdf-boxes [data-gap-edge="end"]');
-  await edge.press('ArrowLeft');
-  assert(await edge.evaluate(el=>el===document.activeElement));
-  assert((await draft.boundingBox()).width<originalWidth);
-  assert.deepEqual(await readBoxes(),before,'a gap preview must not change saved boxes');
   assert.match(await el('status').textContent(),/2 later boxes move from 2–3 to 3–4/);
   await el('cancel').click();
   assert.deepEqual(await readBoxes(),before);
@@ -184,15 +190,40 @@ async function checkRowRepair(page,readBoxes) {
   const joined=await readBoxes();
   assert.deepEqual(Object.keys(joined),Object.keys(before));
   for (const n of [2,3,7]) assert.deepEqual(joined[n],before[n]);
+  // Direct edits work on any drawn row, persist immediately and keep the
+  // current tool when moving between pages. No scan or row picker required.
+  await el('tool').selectOption('split');
+  await split();
+  if (signedIn) {
+    await el('progress').filter({hasText:'Saved to library · 5 boxes'}).waitFor();
+    assert.equal(await page.evaluate(async()=>Object.keys((await ScoreLibrary.getScoreById('nav')).pdf.boxes).length),5);
+  } else assert.match(await el('progress').textContent(),/Saved in this browser · 5 boxes/);
+  assert.deepEqual((await readBoxes())[3],before[2]);
+  await el('page').selectOption('2');
+  assert.equal(await el('tool').inputValue(),'split');
+  await split();
+  const multiple=await readBoxes();
+  assert.equal(Object.keys(multiple).length,6);
+  assert.deepEqual(multiple[5],before[3]);
+  assert.deepEqual(multiple[7],before[7]);
+  assert.equal(await el('review').isVisible(),false);
+  await el('tool').selectOption('join');
+  await split();
+  await el('page').selectOption('1');
+  await split();
+  assert.deepEqual(Object.keys(await readBoxes()),Object.keys(before));
+  await el('tool').selectOption('draw');
   await el('map').click();
 }
 
 async function run() {
+  const server = signedIn ? await require('./helpers/signed-in-library.cjs')() : null;
   const browser = await chromium.launch({channel:'chrome'});
   try {
     const page = await browser.newPage({viewport:{width:1100,height:700}});
     await page.addInitScript(()=>localStorage.setItem('pt_firstRunIntroSeen','true'));
-    await page.goto(process.env.PT_TEST_ORIGIN || 'http://127.0.0.1:5500');
+    if (server) await server.login(page);
+    await page.goto(server?.origin || process.env.PT_TEST_ORIGIN || 'http://127.0.0.1:5500');
     await page.evaluate(()=>window.__PT_READY__);
     const data=fs.readFileSync(path.join(__dirname,'fixtures/grand-staff-repeat.pdf')).toString('base64');
     await page.evaluate(async data=>{
@@ -210,6 +241,7 @@ async function run() {
     },data);
     await page.reload();
     await page.evaluate(()=>window.__PT_READY__);
+    if (server) await page.click('[data-piano-page="practice"]');
     await page.locator('#btn-scores').click();
     await page.locator('.scores-item-button').filter({hasText:'Split navigation'}).click();
     await page.locator('#pdf-toggle').click();
@@ -266,6 +298,7 @@ async function run() {
     await page.setViewportSize({width:1100,height:700});
     await page.reload();
     await page.evaluate(()=>window.__PT_READY__);
+    if (server) await page.click('[data-piano-page="practice"]');
     await page.locator('#btn-scores').click();
     await page.locator('.scores-item-button').filter({hasText:'Split navigation'}).click();
     await page.waitForFunction(()=>CompanionPDF.attachment());
@@ -273,6 +306,6 @@ async function run() {
     assert.deepEqual(await page.evaluate(()=>CompanionPDF.attachment().pdf.noteAnchors),saved.noteAnchors);
     console.log('Checked line edges, gaps and row repair at phone width, then reopened the saved boxes and notes.');
     console.log('Both panes reveal measure boxes and note-only measures, including repeat clicks with Auto-scroll on and off.');
-  } finally {await browser.close();}
+  } finally {await browser.close(); await server?.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

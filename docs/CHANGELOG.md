@@ -1,5 +1,9 @@
 # Change history and future update records
 
+## 2026-12-19 — LAN build 1.64-lan.15
+
+Merged upstream through `2c66bc8`. Scores groups file and PDF actions, Help opens the Full Guide from the top, and PDF marking supports direct splits and joins. Signed-in library edits show confirmation after the server saves them.
+
 ## 2026-12-19 — LAN build 1.64-lan.14
 
 Merged upstream v1.64 through `fed5a0d`. Signed-in libraries support independent score copies, selected Trainer File exports, import review and PDF detachment. Copies retain their own loops, hand assignments and PDF markings.
@@ -11,6 +15,18 @@ Merged upstream v1.63 through `b4cdd78` with OSMD 3, score tempo and rest handli
 ## 2026-12-16 — LAN build 1.62-rc.1-lan.12
 
 Merged upstream through `fef11d4`. The signed-in library now includes hand assignments in backups and remembers PDF beat guide and automatic note visibility. Fullscreen keeps mode selection, Reset and keyboard controls. When the toolbar is hidden, Pause and Exit stay on the score.
+
+## December 19, 2026 — Full Guide and Quick start
+
+Help opens the [Full Guide](../README.md) from the top of the panel. [Quick start](../README.md#quick-start) introduces the demo, three practice modes and file types. The first four notes now appear alongside the [feedback example](../README.md#read-the-feedback).
+
+## December 18, 2026 — Scores toolbar
+
+Grouped PDF with Open File in [Scores](../README.md#open-your-own-music). Save to Library and Save a copy now sit beside Library backup & restore. Tab order follows the visible controls.
+
+## December 18, 2026 — Split drawn rows
+
+Draw several lines in [Mark measures](COMPANION_PDF.md#after-saving-boxes), then choose **Split at click** and click the printed barlines. Changes save as you work. The toolbar scrolls in narrow views to leave space for the page.
 
 ## December 18, 2026 — PDF line edges and gaps
 
