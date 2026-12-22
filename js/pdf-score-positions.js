@@ -114,7 +114,7 @@ export async function scorePositions({pdf,boxes,beats,describe,check,automatic=t
     estimates+=estimated.size;
     rows.push({number,box,source,signature,referenceNotes,points,estimated,needsReview:!!saved?.needsReview,enabled:saved?.enabled});
   }
-  if (!rows.length) throw Error('No notes to mark in these boxes. Check the measure numbers and repeat mapping.');
+  if (!rows.length) throw Error('No notes to mark in these boxes. Check the measure numbers and repeat corrections.');
   const added=placed-kept;
   const summary=[
     !automatic ? 'Manual placement.' :
@@ -140,7 +140,7 @@ export function offerScorePositions(setup,{boxes,beats,prepare,review}) {
   find.disabled=manual.disabled=!available;
   setup.querySelector('#pdf-scan-tools').open=!available;
   setup.querySelector('#pdf-cursor-help').textContent=!available
-    ? 'Mark measures first, or use Audiveris to find measures and notes together.'
+    ? 'Mark measures first, or import an Audiveris MXL to find measures and notes together.'
     : 'Find notes in marked measures using the open score and printed page. Review the matches and click any missing notes. Saved positions stay in place until you save.';
   const start=async event=>{
     const automatic=event.currentTarget===find;

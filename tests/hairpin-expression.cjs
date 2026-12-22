@@ -54,8 +54,9 @@ function expect(sheet, at, velocity, staffIndex = 0, articulations = [], tied = 
     if (tied) source.NoteTie = { StartNote: source };
     const result = resolve(source, sheet);
     equal(result.velocity, velocity, `velocity at ${at}, staff ${staffIndex}`);
-    const staccato = articulations.includes('staccato') && !tied;
-    equal(result.gate, staccato ? 0.5 : 0.9, 'expression does not alter ordinary/tied gate');
+    const short = articulations.includes('staccatissimo') && !tied;
+    const staccato = short || (articulations.includes('staccato') && !tied);
+    equal(result.gate, short ? 0.25 : staccato ? 0.5 : 0.9, 'hairpin preserves articulation and ties');
     equal(result.staccato, staccato, 'only supported untied staccato shortens output');
     equal(source.Length.RealValue, 0.25, 'source musical duration remains unchanged');
 }
@@ -66,6 +67,16 @@ dynamic(explicit, 0, 5); // p=56
 hairpin(explicit, 0, 2);
 dynamic(explicit, 1, 7); // mf=88 truncates the ramp at 1
 for (const [at, velocity] of [[0, 56], [0.25, 64], [0.5, 72], [0.75, 80], [1, 88], [1.5, 88], [4, 88], [0.5, 72]]) expect(explicit, at, velocity);
+const compound = fixture(2);
+dynamic(compound, 0, 5);
+hairpin(compound, 0, 1);
+dynamic(compound, 1, 18, 1); // fp
+dynamic(compound, 2, 16); // sfp
+for (const staff of [0, 1]) {
+    for (const [at, velocity] of [[0.5, 80], [1, 104], [1.25, 56], [2, 116], [2.25, 56], [0.5, 80]]) {
+        expect(compound, at, velocity, staff);
+    }
+}
 const descending = fixture();
 dynamic(descending, 0, 8); // f=104
 hairpin(descending, 0.5, 2.5, 1);
@@ -133,6 +144,20 @@ dynamic(crossbar, 0, 5);
 hairpin(crossbar, 1.5, 3.5);
 for (const [at, velocity] of [[3.5, 72], [1, 56], [2.5, 64], [2, 60], [3, 68], [1.5, 56], [2.5, 64]]) expect(crossbar, at, velocity);
 
+// A forzando neither supplies a target nor resets a ramp, even at a new ramp's start.
+const emphatic = fixture(2);
+dynamic(emphatic, 0, 5);
+hairpin(emphatic, 0, 2);
+dynamic(emphatic, 0.5, 23, 1); // fz
+dynamic(emphatic, 2, 8);
+dynamic(emphatic, 2.5, 21); // sfz
+hairpin(emphatic, 2.5, 3.5, 1);
+dynamic(emphatic, 3.5, 5);
+for (const [at, velocity] of [[0.25, 62], [0.5, 100], [1, 80], [2, 104], [2.5, 127], [3, 80], [3.5, 56]]) {
+    for (const staff of [0, 1]) expect(emphatic, at, velocity, staff);
+}
+expect(emphatic, 0.5, 100, 0, ['staccato'], true);
+
 // Bounds apply to fallback dynamics, while accented attacks may still reach MIDI 127.
 for (const [enumValue, type, mid, end] of [[3, 1, 28, 28], [10, 0, 124, 124], [9, 0, 120, 124], [4, 1, 34, 28]]) {
     const score = fixture();
@@ -157,22 +182,43 @@ expect(sameOnset, 1, 40);
 expect(sameOnset, 1.5, 48);
 expect(sameOnset, 2, 56);
 
-// Staff inheritance follows the live ramp only before that staff's first own expression.
+// A later ramp on the other staff takes over from the current level for the whole instrument.
 const piano = fixture(2);
 dynamic(piano, 0, 5);
 hairpin(piano, 0, 2);
-hairpin(piano, 1, 2, 1, 1); // inherits 64, then establishes this staff's own direction
+hairpin(piano, 1, 2, 1, 1);
 dynamic(piano, 3, 8);
-for (const [at, upper, lower] of [[0, 56, 56], [0.5, 60, 60], [1, 64, 64], [1.5, 68, 56], [2, 72, 48], [3, 104, 48], [0.5, 60, 60]]) {
-    expect(piano, at, upper, 0);
-    expect(piano, at, lower, 1);
+for (const [at, velocity] of [[0, 56], [0.5, 60], [1, 64], [1.5, 56], [2, 48], [3, 104], [0.5, 60]]) {
+    for (const staff of [0, 1]) expect(piano, at, velocity, staff);
 }
+// A fixed mark on the opposite staff can end a crescendo before the parsed span ends.
+const across = fixture(2);
+dynamic(across, 0, 5);
+hairpin(across, 1, 3);
+dynamic(across, 2, 8, 1);
+dynamic(across, 3, 9);
+for (const [at, velocity] of [[1.5, 80], [2, 104], [2.5, 104], [3, 116], [1.5, 80]]) {
+    for (const staff of [0, 1]) expect(across, at, velocity, staff);
+}
+const splitStart = fixture(2);
+dynamic(splitStart, 0, 5, 1);
+hairpin(splitStart, 0, 1);
+dynamic(splitStart, 1, 8);
+for (const staff of [0, 1]) expect(splitStart, 0.5, 80, staff);
 const independent = fixture(2);
 dynamic(independent, 0, 5, 0);
 dynamic(independent, 0, 4, 1);
 hairpin(independent, 0, 2, 0, 0);
 expect(independent, 1, 64, 0);
 expect(independent, 1, 40, 1);
+const splitTargets = fixture(2);
+dynamic(splitTargets, 0, 5);
+hairpin(splitTargets, 0, 1, 0, 0);
+hairpin(splitTargets, 0, 1, 1, 1);
+dynamic(splitTargets, 1, 8, 0);
+dynamic(splitTargets, 1, 4, 1);
+expect(splitTargets, 0.5, 80, 0);
+expect(splitTargets, 0.5, 48, 1);
 const conflicts = fixture(3);
 dynamic(conflicts, 0, 5, 0);
 dynamic(conflicts, 0, 5, 1);

@@ -138,6 +138,17 @@ test('an opening forward repeat is inside the first measure',()=>{
   assert.deepEqual(starts(),[10,250]);
 });
 
+test('resampling a clipped grand staff can shift the repeat dots by one pixel',()=>{
+  const {bar,vertical,starts}=system();
+  for (const x of [110,116,250,470]) bar(x);
+  for (const top of [20,110]) {
+    const shift=top===20 ? -1 : 1;
+    vertical(122,top+13+shift,top+17+shift);
+    vertical(122,top+23+shift,top+27+shift);
+  }
+  assert.deepEqual(starts(),[10,250]);
+});
+
 test('on a single staff only a dotted opening repeat is skipped',()=>{
   const {bar,vertical,starts}=system(0);
   bar(110);

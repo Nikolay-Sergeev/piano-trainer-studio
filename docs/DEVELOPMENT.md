@@ -4,6 +4,28 @@ Project rules live in `../AGENTS.md`; module ownership lives in `ARCHITECTURE.md
 
 Use the [developer index](README.md) for task-specific guides. The [October 20 review](CODE_REVIEW_2026-10-20.md) lists known reproduced defects and conditional risks; do not treat them as passing regression checks. Record meaningful future changes using [CHANGELOG.md](CHANGELOG.md).
 
+## Practice sheet checks
+
+December 20, 2026. The [converter dialog test](../tests/homr-browser.cjs) checks failed and successful states, keyboard expansion, identical masked bytes on retries and opening the untouched PDF. The [file drop test](../tests/score-file-drop-browser.cjs) checks matching-score choices, screenshot shortcuts and the Soundslice notice. Chrome also switched between valid and invalid simulated movements and recovered the original file through **Back to PDF**. The installed official homr, Audiveris and browser homr each opened the eight-measure **Five White Keys** example. Physical touch and native tablet paste remain separate checks.
+
+Run `node tests/desktop-audiveris.cjs` for both local routes, origin and host restrictions, missing installations, malformed requests and homr page logging. Run `node tests/homr-browser.cjs` with Chrome, Playwright and the loopback server for simulated engine selection, retry, invalid exports, exclusions, pairing and offline positioning. Set `PT_TEST_HOMR=1` to use an installed official homr for the final conversion. The expected eight measures refer to 1.0.0. Set `PT_TEST_ORIGIN` to the local server origin when using a different port. Run real converter suites sequentially. The two engines share a job slot.
+
+`node tools/homr/setup.cjs --check` reports discovery without installing anything. [Player setup](../README.md#optional-desktop-pdf-analysis) uses a private Python environment. The Windows setup check in an isolated home with Python 3.12 installed 1.0.0, initialized six CPU models and checked for the latest compatible stable version, which stayed at 1.0.0. A two-page Faber trial reported progress on both pages and returned 32 measures. A competing Audiveris request returned 409. Aborting a separate request during recognition released the job and stopped the observed child processes. This checks the transport and output shape. See [distribution review](HOMR_DISTRIBUTION.md) before changing packaging.
+
+Run `node tools/homr/verify-browser.cjs` to check the pinned reader files. With Playwright, Chrome and the test server, run `node tests/web-homr-browser.cjs` for static HTTPS under a subdirectory, cancellation, page assembly, cached conversion after reload, removal and attachment. Use `PT_WEB_PDF` and `PT_WEB_BARS` for a private multi-page fixture and its expected measure count. Set `PT_WEB_RANGE=1` for HTTP 206 model downloads. The default exercises whole-file HTTP 200 responses. Keep user scores out of Git. See [browser updates](HOMR_DISTRIBUTION.md#proposed-web-release-and-updates).
+
+Run `node --test tests/score-excerpt-layout.mjs` and [the image checks](#images-and-scanned-pdfs). With Chrome, Playwright and the local server, run `node tests/score-excerpts-browser.cjs`. Set `PT_TEST_AUDIVERIS=1` for installed desktop recognition and `PT_TEST_SCREENSHOTS` to a temporary directory for layout screenshots. Run `node tests/pdf-first-score-browser.cjs` for the unchanged whole-document route.
+
+Run `node tests/score-excerpt-tools-browser.cjs` for suggestions, bookmarks, exclusions and the manual converter handoff. Run installed Audiveris checks sequentially because the launcher accepts one job at a time. With `PT_TEST_AUDIVERIS=1`, Chrome opened eight measures from a copy of Five White Keys with the title hidden and verified that the attached original was byte-identical. The two-page test intercepts the local request and checks that selected pixels are white, other music remains and page sizes match. The attached-score analysis test uses a simulated launcher error to check recovery. The external conversion test pairs a local MusicXML fixture with the exact downloaded PDF and finds four written measures. No external service receives a file.
+
+The same test opens source PDFs through both pickers and checks direct reopening, separate page and zoom settings, starring, unstarring, eviction after six more files and **Forget**. It verifies the remaining IndexedDB keys and inspects a narrow layout. A separate check in a temporary Chrome profile starred a two-page fixture, closed the browser, moved the original fixture copy and started a new Chrome process. Selecting the favorite restored page 2 at 200% zoom.
+
+The marker regression now waits for the note-position review to close after saving before reloading the library. Reloading immediately after the click could interrupt the asynchronous save.
+
+December 19, 2026. Chrome assembled three passages from two pages, matched the downloaded PDF to the attachment byte for byte, found six measures with the matching MIDI and reopened the library entry. A synthetic 264-page book jumped to the last page with 297,459 bytes read from a 10 MB local file. This measures the PDF viewer’s range requests. Recent PDFs now also save a full local copy of each source. A real book with a different page tree, compressed images or fonts can require more. The direct and excerpt workflows each opened eight measures of Five White Keys through installed Audiveris. The two selected rows yielded the same PDF bytes in the desktop request and the attachment. These checks establish handoff and measure counts only. They do not verify every transcribed pitch or duration.
+
+Inspected the editor at 320, 390, 768, 1024 and 1280 pixels. Chrome retargeted a second touch near a handle to the first passage and consumed the next tab tap following a fast drag. The [browser regression](../tests/score-excerpts-browser.cjs) now exercises the corrected drawing, resizing and tab switch at 390 pixels. Also checked simulated screenshot pastes, an image with two separate areas, the low-detail warning, different sizes, page breaks and cancellation with an existing attachment. Physical tablet interaction, native clipboard permissions and recognition on a personal method book remain owner checks.
+
 ## PDF row repair
 
 The [split navigation check](../tests/split-navigation-browser.cjs) also uses the direct Tool selector at phone width. Check splitting on two pages without reopening a row dialog, joining back, the saved count, note review and library reopen. Keep some of the PDF visible in a narrow side-by-side view.
@@ -308,6 +330,8 @@ Compared every playback column with commit `20ea715` in separate Chrome profiles
 Run the PDF unit suite with Chrome available and the browser checks for PDF entrances, marker controls, score cursors and hidden notes. All 45 PDF tests and the four browser checks passed. The entrance fixture now covers unequal voices, a rest during the longer note, a hidden subdivision, a real rest and a discontinuity.
 
 ## PDF placement and menu checks
+
+The Chrome menu appearance test checks that **Attach PDF or images…** stays hidden before loading a score at 1440 and 390 pixels wide. It then opens the attachment picker with a loaded score and checks **Detach PDF or images**. The excerpt tools test scrolls the shared **Favorites** and **Recent PDFs** dialog to its final row and Cancel at 1280 × 720 and 320 × 680.
 
 December 14 follow-up. Checked scrolling to the second page before entering Mark measures, direct access to the scan and clear actions, independent confirmations and full reset, library persistence, and responsive light and dark menus. The four Chrome suites were `companion-pdf`, `pdf-marker-controls`, `library-pdf` and `menu-appearance` under `tests/*-browser.cjs`. Check the brief beat hint on first accepting measure boxes and confirm that reopening corrections leaves it out. No hardware or fresh Audiveris conversion was needed for these menu checks.
 
@@ -725,7 +749,7 @@ With separately supplied MXL and PDF pairs, all 4,709 simulated events matched t
 
 ### Audiveris PDF highlight import
 
-Run `node tests/pdf-highlight-review-browser.cjs` with Playwright, Chrome and the local server. It exercises the [Guitar Trainer ordering fix](https://github.com/ztbishop/guitar-trainer-studio/commit/515b65e36f9b331cb1f313d136edecaf8c9becca) on Piano’s two-hand fixture. It checks collisions across gaps, suggestions, partial saves, reloads, cancellation, stale reviews, failed library writes and reimport around corrected positions. It also checks the original grand-staff scale, preview padding and page boundaries at laptop and narrow widths. Set `PT_TEST_SCREENSHOTS` to an output directory to inspect the previews and warning footer.
+Run `node tests/pdf-highlight-review-browser.cjs` with Playwright, Chrome and the local server. It exercises the [Guitar Trainer ordering fix](https://github.com/ztbishop/guitar-trainer-studio/commit/515b65e36f9b331cb1f313d136edecaf8c9becca) on Piano’s two-hand fixture. It checks undoing one slider drag, excluding rejected clicks from history, resetting history after Save, retaining it on a failed save, collisions across gaps, suggestions, partial saves, reloads, cancellation, stale reviews, failed library writes and reimport around corrected positions. It checks that the missing count stays visible at 1366 × 695 and while scrolling on a narrow screen. It also checks the original grand-staff scale, preview padding and page boundaries at laptop and narrow widths. Set `PT_TEST_SCREENSHOTS` to an output directory to inspect the previews and warning footer.
 
 The marker-controls test checks **Show suggestions automatically** with two candidate positions and with a gap that has none. It cycles between candidates, advances to another gap, and reopens the saved score to compare an unconfirmed preview, an accepted suggestion and a direct PDF click.
 
@@ -949,6 +973,10 @@ On December 13, 2026, the six-page MuseScore *Clair de Lune* PDF produced 91 box
 
 Cropping off the left brace on the first row of page 2 previously yielded separate boxes for the two staves. The revised scan found the three printed measures. On an image-only page of *Arirang Fantasy* with notation and TAB, all 23 box coordinates matched the previous detector.
 
+### Correcting PDF repeats
+
+Run `node --test tests/pdf-repeat-controls.mjs` for automatic shifts, later jumps, gaps, edits, overlaps and exact preservation of older saved orders. In isolated Chrome, [companion PDF](../tests/companion-pdf-browser.cjs) checked both entry points, the current measure default, temporary split view, selecting a PDF box without seeking, preview highlights on both sides, restored marking controls, the note positions shortcut, automatic continuation, a missing introduction, individual ending, repair, restoration, repeated seeking and phone layout. [Library checks](../tests/library-pdf-browser.cjs) covered duplicate pickup labels, save, reopening and backup. [Marker controls](../tests/pdf-marker-controls-browser.cjs) shifted playback onto a box with a different saved position, toggled the beat strip in Wait, restored the original order and compared saved boxes. Physical MIDI and tablets were outside these checks.
+
 ### Reader and library checks
 
 The library PDF regression opens the compressed pickup-label study, scans both pages and checks labels **0**, **1**, **7a**, **7a** in the editor, numbered preview and repeat selector. It maps a visit to the second **7a**, reopens the library entry, compares the saved numeric boxes and visits, and seeks to the second pass of the pickup. It also checks the repeat selector at phone width.
@@ -1104,7 +1132,7 @@ Historical score examples in `DEV_NOTES.md` include Mozart Fantasy in D minor K.
 - Documentation-only changes do not change application versions.
 - For an explicitly requested version/release update, keep `version.json` and `index.html`'s `FALLBACK_ASSET_VERSION` consistent. Set `downloadUrl` to the matching tagged ZIP. Verify the tag, release notes, GitHub Latest and Pages build separately. Publish only to the destinations the owner requested.
 - `trainer-state.js` derives `APP_VERSION` from bootstrap/manifest data; it has no separate hardcoded release number to bump.
-- Scripts and styles share the manifest version (or fallback) and the `ASSET_REVISION` in `index.html`. When deploying changed assets on the same release number, update the revision to identify the new build. It does not change About or the version in backups. Legacy URL `appv` and stored overrides are ignored and not deleted.
+- Scripts and styles share the manifest version (or fallback) and the `ASSET_REVISION` in `index.html`. Update the revision when deploying changed assets. On public hosts, Settings → About shows **Web edition** and exposes this revision under **Build details**. Loopback, private network addresses and local hostnames show the bundled version. The release link uses GitHub’s `/releases/latest` redirect without querying GitHub at startup. Keep release numbers out of player instructions. Backups still use the manifest version. Legacy URL `appv` and stored overrides are ignored and not deleted.
 - Historical version instructions in `DEV_NOTES.md` are superseded by this section.
 
 ## Black-key LED color checks
@@ -1123,7 +1151,7 @@ December 15, 2026. New profiles and Reset All Settings enable expression. Existi
 
 The separate Concert listening comparison used the shipped 16-layer sampler with +24 and +18 accent boosts. Identical timings and a shared gain allow direct comparison. From velocity 100, the accented attacks use 124 and 118 (takes 16 and 15). From 56, they use 80 and 74 (both take 10). The owner chose to keep +24. [Device checks](RELEASE_CHECKLIST.md#salamander-playback) still cover the balance on real outputs.
 
-Run `node tests/score-expression.cjs` and `node tests/expressive-playback.cjs`, plus playback-lifecycle, loop-gate, multi-segment-ties, settings-backup, midi-output-init, resize-geometry, unison-feedback and clef-feedback. The expression suites currently pass 197 resolver/output assertions and 88 integration checks. They cover fixed levels, own-staff precedence/same-instrument fallback, unambiguous sibling marks, backwards queries, separate sheets/parts, unsupported markings, ties, new-profile defaults, saved opt-outs and backup/reset compatibility, deferred output, MIDI note-off cancellation, attack-time release restoration and checkbox pause behavior. Resolver tests use bundled OSMD classes with synthetic expression metadata; integration tests use isolated adapters and memory stores.
+Run `node tests/score-expression.cjs` and `node tests/expressive-playback.cjs`, plus playback-lifecycle, loop-gate, multi-segment-ties, settings-backup, midi-output-init, resize-geometry, unison-feedback and clef-feedback. They cover shared dynamics across staves and voices, simultaneous staff differences, backward queries, separate sheets and parts, unsupported markings, ties, new-profile defaults, saved opt-outs and backup/reset compatibility, deferred output, MIDI note-off cancellation, attack-time release restoration and checkbox pause behavior. Resolver tests use bundled OSMD classes with synthetic expression metadata. Integration tests use isolated adapters and memory stores.
 
 Open `docs/diagnostics/basic-expression.html` on the existing server, choose **Load isolated app**, then **Run expression checks**. Preferences are replaced with memory stores before app startup, IndexedDB/MIDI are blocked, and analytics are omitted. Original CC0 fixtures are `docs/diagnostics/fixtures/basic-expression.musicxml` and `expressive-unison.musicxml` (under `docs` so the optional server can serve them without broadening its root allowlist). **Inspect fixture metadata** exposes parsed values; **Open audio controls**, **Desktop width** and **Phone width** support manual layout checks.
 
@@ -1134,6 +1162,41 @@ Open `docs/diagnostics/expression-audio.html` and choose **Run offline audio che
 The Audio/Routing option was visually inspected with the app frame at 1100 and 390 pixels wide. Actual checkbox interaction, Realtime Play/end and checkbox cancellation during startup were exercised through the UI; the latter returned Pause to Play. Native browser library/settings remained untouched.
 
 On November 15, 2026, the owner reported that staccato, `pp`, and the return to forte were audibly noticeable in the supplied `chopin-nocturne-op-9-no-2-e-flat-major.mxl`. This records subjective acceptance of those effects on that score; the practice mode and output device were not specified. Ordinary-accent listening, broader release/velocity balance, physical MIDI/VST/LED response, measured metronome/latency behavior, other complex-score cases and ambiguous author-intended dynamic scope remain unverified. See [expression semantics](MIDI_AUDIO_LED.md#optional-expressive-score-playback) and [TODO](TODO.md).
+
+### Clementi dynamics
+
+December 21, 2026. In the [issue #26](https://github.com/ztbishop/piano-trainer-studio/issues/26) MXL, the first movement places *p* on staff 1 in measure 6 and *f* on staff 2 in measure 11. The old lookup held the lower staff at velocity 104 through measure 92 and missed the upper staff’s later changes. The [instrument-wide rule](MIDI_AUDIO_LED.md#optional-expressive-score-playback) also lets the crescendo in measure 10 reach the other staff’s forte.
+
+Isolated Chrome loaded the original MXL and checked 252 playback events on second visits to the two repeated sections at 100% speed, alternating the accompaniment hand in Realtime, Wait for Me and Follow Me. With expression enabled, both hands reached 80 midway through measure 10, 104 in measure 11 and 116 in measure 13. The late piano in measure 23 reached the right hand there and the next left-hand attack in measure 24 at 56. Both hands returned to 56 within measure 35 and changed from 104 to 56 within measure 50. Expression off stayed at 100. The check captured App Audio and MIDI Out requests, simulated satisfaction of required notes and suppressed future callbacks. Listening and physical devices remain pending. The supplied MXL is external to the repository.
+
+Use these cases to check [expressive playback](MIDI_AUDIO_LED.md#optional-expressive-score-playback) on a two-staff piano part. Compare new attacks without accents. The numbers are MIDI velocities.
+
+| Written dynamics | Right hand | Left hand |
+| --- | --- | --- |
+| One *p* between the staves | *p* (56) | *p* (56) |
+| One *f* attached to either staff | *f* (104) | *f* (104) |
+| Right-hand *f* and left-hand *p* at the same position | *f* (104) | *p* (56) |
+| Right-hand *f*, then a later *p* intended for the left hand alone | 104 → 56 | 104 → 56 |
+
+**Known limitation.** The last case can sound too soft in the right hand. The Clementi export records which staff carries a marking but omits MuseScore’s playback scope. Treating staff attachment alone as proof of independent dynamics would bring back issue #26.
+
+Run `node tests/score-expression.cjs` and `node tests/hairpin-expression.cjs` for the alternating staff and ramp cases. The [basic](diagnostics/basic-expression.html) and [hairpin](diagnostics/hairpin-expression.html) browser checks also cover simultaneous differences followed by shared changes.
+
+### Forzando and sforzando checks
+
+[Playback rules](MIDI_AUDIO_LED.md#optional-expressive-score-playback) · [Resolver](../js/score-expression.js) · [Browser fixture](diagnostics/fixtures/basic-expression.musicxml)
+
+The bundled OSMD exposes *fz*, *sfz*, *sf* and *sffz* as instantaneous dynamics 23, 21, 14 and 22. Apply the boost only at the matching source timestamp. Keep these marks out of the fixed levels used to calculate ramp targets. A lone mark covers simultaneous attacks across the instrument. A concurrent fixed marking on the other staff keeps that staff’s attack independent.
+
+Run the two expression suites above and the [basic browser check](diagnostics/basic-expression.html). In measure 3, check that *fz* raises the third beat of the crescendo from 72 to 104 and the next beat continues at 80. In measure 4, *sfz* raises the second beat from 88 to 120, the third returns to 88 and *sf* raises the fourth to 120.
+
+The same browser check loads the [three-bar attack and release study](diagnostics/fixtures/attack-dynamics.musicxml). On both passes, measure 1 plays 56 → 88 → 96 → 56 for *p*, *sf*, *sffz* and the following note. Measure 2 tests both marcato orientations and independent staccatissimo in either hand. In measure 3, *fp* and *sfp* give 104 → 56 → 116 → 56. Compare expression on and off in all three modes for duration, velocity, routing, cursor, feedback and rhythmic timing.
+
+December 21, 2026. Compared the original Clementi MXL with the resolver at `b1a7d21` in isolated Chrome. All 16 *fz* positions recurred on the second pass. The 44 marked notes gained emphasis and the other 2,499 pitched notes kept their velocities. The file has no *sfz* or *sf*, so two in-memory MusicXML copies substituted each at those same positions. Captured 576 playback cases across the three versions, both accompaniment hands, expression on and off and all three modes at 100% speed. These targeted checks simulated completion of required notes and suppressed future callbacks.
+
+Only the three right-hand staccatissimo D5s changed duration, from 90% to 25%. Checked six positions in the original file on both passes with both accompaniment hands, all three modes and expression on and off (144 cases). In first-movement measure 23, the three left-hand attacks use 50% while the right hand uses 90%, 50%, 50%. In second-movement printed measures 23–24 (app 115–116), the left hand uses 50%, 50%, 90% under the three short D5s. A separate Follow Me run using simulated MIDI captured the first movement’s opening pair of releases in measure 23 at about 298 ms left and 535 ms right, and the first short D5 at 72 ms.
+
+In a separate Follow Me run, simulated MIDI input released the accompaniment in measure 27 on the second pass with either hand practicing. Standard piano and MIDI Out both received 88 with expression on and 100 with it off. Listening and physical hardware checks remain open.
 
 ## Hairpin expression checks
 

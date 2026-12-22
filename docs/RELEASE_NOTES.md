@@ -1,35 +1,36 @@
-# Piano Trainer Studio v1.64
+# Piano Trainer Studio v1.66
 
-Take a single song to another computer, practice from a printed page, or try a piece in a new key. This release makes it easier to move your music and fixes grading errors that could get in the way of practice.
+Follow repeated passages on the printed page, undo misplaced note markers and hear dynamics carry across both hands.
 
-[Open Piano Trainer Studio](https://pianotrainerstudio.com/) · [Download v1.64 for Windows or Mac](https://github.com/ztbishop/piano-trainer-studio/archive/refs/tags/v1.64.zip)
+[Open Piano Trainer Studio](https://www.pianotrainerstudio.com/) · [Download v1.66 for Windows or Mac](https://github.com/ztbishop/piano-trainer-studio/archive/refs/tags/v1.66.zip) · [Player guide](https://github.com/ztbishop/piano-trainer-studio/blob/v1.66/README.md) · [Changes since v1.65](https://github.com/ztbishop/piano-trainer-studio/compare/v1.65...v1.66)
 
-## Take a song with you
+## Hear the phrasing across both hands
 
-- Choose **Download Trainer File** for one song or **Export** in **Manage scores** or **Manage folders** for a collection. Open the JSON file with **Scores → Open File** or drop it on the empty score area.
-- Preview several backups together, pick the songs and folders to restore, and decide what to do with matches. Keep a numbered copy, merge, replace or skip. Edit a saved copy independently of the original.
-- Use **Backup Library** to keep your practice history. Individual song and folder exports leave history out.
+With **Expressive score playback** enabled, both hands follow a shared dynamic even when the next marking moves to the other staff. If each hand has a different dynamic at the same beat, you’ll still hear the difference.
 
-## Practice from the printed page
+A sudden accent such as *sfz* emphasizes one attack before the previous dynamic or gradual change continues. *fp* and *sfp* start strongly and leave the following notes soft. Marcato adds emphasis, and staccatissimo shortens notes in the marked voice.
 
-Open **Scores → Demo Scores → Five White Keys** and [download the matching page](https://github.com/ztbishop/piano-trainer-studio/raw/refs/tags/v1.64/docs/examples/five-white-keys.pdf). The [guided exercise](https://github.com/ztbishop/piano-trainer-studio/blob/v1.64/README.md#built-in-pdf-tools) walks you through marking measures and checking the cursor.
+[Playback guide](https://github.com/ztbishop/piano-trainer-studio/blob/v1.66/docs/MIDI_AUDIO_LED.md#optional-expressive-score-playback) · [Companion PDF guide](https://github.com/ztbishop/piano-trainer-studio/blob/v1.66/docs/COMPANION_PDF.md) · [Five White Keys sample PDF](https://github.com/ztbishop/piano-trainer-studio/raw/refs/tags/v1.66/docs/examples/five-white-keys.pdf)
 
-In side-by-side view, click a measure in either pane to bring its partner into view. You can now repair a row, resize boxes, trim the ends of a line and leave gaps between measures. Detach a PDF or image set whenever you want to keep just the digital score.
+## Keep the PDF in step with the music
 
-## Read and play more comfortably
+If the music plays correctly but the highlight goes to the wrong measure, open **Scores → PDF → Correct repeats and endings…**. Compare the digital score and PDF side by side. Choose the digital measures, click the first matching box on the PDF and check the preview. Choose **Apply correction** to save it. Later highlights shift automatically until the next correction. **Done** restores your previous view. Corrections only affect the highlight.
 
-- **Auto Beam** groups short notes by beat when a score has no written beams. Turn it off if you prefer individual flags. Auto-fit also gives crowded measures and titles more room on narrow screens.
-- Transposing now preserves note spelling more reliably and fixes cases where the trainer rejected the correct key. Hidden notes no longer cause unfair misses.
-- Realtime accepts slightly early keystrokes. Playback handles alternate endings, measure boundaries and early Fine stops more reliably.
+For example, if the fifth measure you hear returns to the first measure on the page, match digital measure 5 to PDF measure 1. The next highlight moves to PDF measure 2.
 
-Coming from an older release? You can also follow feedback directly on noteheads, hear written dynamics with expressive playback and keep a steady metronome while you pause in Wait for Me.
+- After marking a measure, you can open repeat corrections or note positions directly from **Mark measures**.
+- In **Edit note positions**, use **Clear spot** to remove a single mark. **Undo** or **Ctrl+Z** (**⌘Z** on Mac) reverses individual changes across measures until you save or close the editor. The total and current measure counts stay above the buttons while you scroll.
+- Beat markers follow corrections. If you already placed precise note positions, check both passes after changing the highlighted measures.
 
-## Before updating
+## Updating and checks
 
-In your usual browser, save **Scores → Library backup & restore → Backup Library** and **Settings → Settings backup & restore → Backup All Settings** outside the app folder. Your data stays in that browser on that device.
+Back up your library and settings in your usual browser. Extract the ZIP to a new folder and keep your previous copy. Use the same browser profile and address to reopen your library. **Settings → About** shows **1.66** locally. The website shows **Web edition** with **Build details** for troubleshooting.
 
-For local practice, install [Node.js LTS](https://nodejs.org/en), extract the ZIP into a new folder and run **Piano Trainer - Desktop** from Windows Launchers or Mac Launchers. Check **Settings → About** for **1.64**.
+Automated checks covered expression, PDF corrections and version loading. Chrome checks covered marker editing, mobile layouts and the guides. Listening on a physical piano, MIDI and LED hardware, and tablet use remain unverified.
 
-MusicXML and MXL remain the best starting points. Check converted scores and automatically detected PDF positions before practicing, especially around dense chords and unusual repeats.
+## Previous releases
 
-[Player guide](https://github.com/ztbishop/piano-trainer-studio/blob/v1.64/README.md) · [LED setup](https://github.com/ztbishop/piano-trainer-studio/blob/v1.64/docs/LED-Setup.md) · [Converter sources and notices](https://github.com/ztbishop/piano-trainer-studio/blob/v1.64/assets/vendor/webmscore/SOURCE.md) · [Piano credits](https://github.com/ztbishop/piano-trainer-studio/blob/v1.64/assets/audio/salamander-studio/SOURCE.md)
+- [v1.65](https://github.com/ztbishop/piano-trainer-studio/releases/tag/v1.65) — PDF practice sheets, favorite books and on-device recognition
+- [v1.64](https://github.com/ztbishop/piano-trainer-studio/releases/tag/v1.64) — Song sharing, printed music and reading controls
+- [v1.63](https://github.com/ztbishop/piano-trainer-studio/releases/tag/v1.63) — OSMD 3, layered piano sounds and practice tools
+- [v1.62-rc.1](https://github.com/ztbishop/piano-trainer-studio/releases/tag/v1.62-rc.1) — Release candidate with new piano sounds and PDF practice

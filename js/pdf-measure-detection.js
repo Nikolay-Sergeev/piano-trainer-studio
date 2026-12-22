@@ -178,9 +178,13 @@ function pairedBar(pixels,width,height,upper,lower,members,previousBar) {
 // and light strokes and two dots open measure one, inside its printed box.
 function hasOpeningRepeatDots(pixels, width, staff, stroke) {
   if (stroke.right === stroke.left || stroke.left-staff.left > staff.gap*12) return false;
-  const ink = (x, spaces) => pixels[Math.round(staff.top + spaces*staff.gap)*width + x] < 180;
+  const ink = (x, spaces, dy) => pixels[(Math.round(staff.top + spaces*staff.gap)+dy)*width + x] < 180;
   for (let x=stroke.right+2; x<=stroke.right+staff.gap*1.4; x++) {
-    if (ink(x,1.5) && ink(x,2.5) && !ink(x,1.2) && !ink(x,2.8)) return true;
+    // A resampled excerpt can shift both dots by a pixel relative to the staff.
+    // Move the entire pattern together, including the clear margins.
+    for (const dy of [0,-1,1]) {
+      if (ink(x,1.5,dy) && ink(x,2.5,dy) && !ink(x,1.2,dy) && !ink(x,2.8,dy)) return true;
+    }
   }
   return false;
 }
